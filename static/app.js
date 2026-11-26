@@ -2,6 +2,8 @@
 const $ = id => document.getElementById(id);
 const UI = window.SurfUI;
 let servers = [], selected = new Set(), accounts = new Map(), busy = false;
+let visibleServers = [], catalogChecks = [];
+const openCountries = new Set(), closedSearchCountries = new Set();
 let catalogMeta = null, copied = false;
 let keySequence = 0, keyNotice = null;
 let notice = {key: 'status.loading', values: {}, error: false};
@@ -40,8 +42,13 @@ function problem(key, values = {}) { const error = new Error(key); error.uiKey =
 function showError(error) { status(error.uiKey || 'status.network', error.values || {}, true); }
 function filtered() {
   const query = $('search').value.trim().toLowerCase(), type = $('type').value;
-  return servers.filter(server => (type === 'all' || server.type === type) &&
-    [server.country, countryName(server.country), server.city, server.location, server.host].join(' ').toLowerCase().includes(query));
+  return servers.filter(server => {
+    if (type !== 'all' && server.type !== type) return false;
+    if (!query) return true;
+    const country = server.country.trim();
+    const displayName = countryName(country) || UI.t('catalog.unknownCountry');
+    return [country, displayName, server.city, server.location, server.host].join(' ').toLowerCase().includes(query);
+  });
 }
 function cell(row, text, cls) {
   const element = document.createElement('td'); element.textContent = text;
@@ -51,14 +58,33 @@ function exportButton(text, action) {
   const element = document.createElement('button'); element.type = 'button'; element.textContent = text;
   element.dataset.exportAction = '1'; element.addEventListener('click', action); return element;
 }
+function syncCheckbox(checkbox, ids) {
+  const count = ids.filter(id => selected.has(id)).length;
+  checkbox.checked = count > 0 && count === ids.length;
+  checkbox.indeterminate = count > 0 && count < ids.length;
+}
+function selectEndpoints(ids, checked) {
+  for (const id of ids) {
+    if (checked) selected.add(id);
+    else selected.delete(id);
+  }
+  updateSelection();
+}
+function bindSelection(checkbox, ids) {
+  checkbox.type = 'checkbox';
+  checkbox.addEventListener('change', () => selectEndpoints(ids, checkbox.checked));
+  catalogChecks.push({checkbox, ids});
+}
 function updateSelection() {
-  const rows = filtered(), active = accounts.has($('accountsSelect').value);
+  const active = accounts.has($('accountsSelect').value);
+  const selectAll = $('selectAll');
+  syncCheckbox(selectAll, visibleServers.map(server => server.id));
+  selectAll.disabled = visibleServers.length === 0;
+  for (const {checkbox, ids} of catalogChecks) syncCheckbox(checkbox, ids);
   $('selectedCount').textContent = UI.number(selected.size);
-  $('selectAll').checked = rows.length > 0 && rows.every(server => selected.has(server.id));
-  $('selectAll').indeterminate = !$('selectAll').checked && rows.some(server => selected.has(server.id));
   $('selectionHint').textContent = UI.t('selection.count', {count: UI.number(selected.size)});
   $('downloadSelected').disabled = !active || !selected.size || busy;
-  $('downloadAll').disabled = !active || !rows.length || busy;
+  $('downloadAll').disabled = !active || !visibleServers.length || busy;
   $('removeAccount').disabled = !active;
   $('keyState').textContent = UI.t(active ? 'catalog.keySelected' : 'catalog.noKey');
   $('keyState').classList.toggle('ready', active);
@@ -67,29 +93,108 @@ function updateSelection() {
 function updateStats() {
   if (!catalogMeta) return;
   $('total').textContent = UI.number(servers.length);
-  $('countries').textContent = UI.number(new Set(servers.map(server => server.country).filter(Boolean)).size);
+  const countryKeys = servers.map(server => server.country.trim().toLowerCase()).filter(Boolean);
+  $('countries').textContent = UI.number(new Set(countryKeys).size);
   $('staticCount').textContent = UI.number(servers.filter(server => server.type === 'static').length);
 }
-function render() {
-  const rows = filtered(); $('results').textContent = UI.t('catalog.results', {count: UI.number(rows.length)});
-  $('rows').replaceChildren();
-  for (const server of rows) {
-    const row = document.createElement('tr'), selection = cell(row, '');
-    const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = selected.has(server.id);
-    checkbox.setAttribute('aria-label', UI.t('table.select', {location: server.location}));
-    checkbox.addEventListener('change', () => { if (checkbox.checked) selected.add(server.id); else selected.delete(server.id); updateSelection(); });
-    selection.append(checkbox);
-    const location = cell(row, server.location), sub = document.createElement('small');
-    sub.textContent = [countryName(server.country), server.city].filter(Boolean).join(' · '); location.append(sub);
-    cell(row, `${server.host}:${server.port}`, 'host').dir = 'ltr';
-    cell(row, UI.t(server.type === 'static' ? 'catalog.static' : 'catalog.standard'), 'type');
-    cell(row, server.load == null ? '—' : UI.number(server.load) + (UI.language === 'fa' ? '٪' : '%'));
-    const actions = cell(row, '');
-    actions.append(exportButton(UI.t('table.view'), () => doExport([server.id], true)),
-      exportButton('↓ .' + $('format').value, () => doExport([server.id], false)));
-    $('rows').append(row);
+function renderServer(tbody, server) {
+  const row = tbody.insertRow();
+  const checkbox = document.createElement('input');
+  const city = server.city || server.location;
+  const type = UI.t(server.type === 'static' ? 'catalog.static' : 'catalog.standard');
+  checkbox.dataset.selectServer = '';
+  checkbox.value = server.id;
+  checkbox.setAttribute('aria-label', UI.t('table.select', {location: server.location, type}));
+  bindSelection(checkbox, [server.id]);
+  cell(row, '').append(checkbox);
+
+  const location = cell(row, city);
+  if (server.location && server.location !== city) {
+    const detail = document.createElement('small');
+    detail.textContent = server.location;
+    location.append(detail);
   }
-  if (!rows.length) { const row = document.createElement('tr'); cell(row, UI.t('table.empty')).colSpan = 6; $('rows').append(row); }
+  cell(row, `${server.host}:${server.port}`, 'host').dir = 'ltr';
+  cell(row, type, 'type');
+  cell(row, server.load == null ? '—' : UI.number(server.load) + (UI.language === 'fa' ? '٪' : '%'));
+  const actions = cell(row, '');
+  actions.append(exportButton(UI.t('table.view'), () => doExport([server.id], true)),
+    exportButton('↓ .' + $('format').value, () => doExport([server.id], false)));
+}
+function renderCountry(country, searching) {
+  const details = document.createElement('details');
+  details.className = 'country-group';
+  details.dataset.countryGroup = country.key;
+  details.open = searching ? !closedSearchCountries.has(country.key) : openCountries.has(country.key);
+  const summary = document.createElement('summary');
+  const name = document.createElement('span');
+  name.className = 'country-name';
+  name.textContent = country.name;
+  const count = document.createElement('span');
+  count.dataset.countryCount = '';
+  const countText = country.servers.length === 1 ? 'catalog.countryCountSingle' : 'catalog.countryCount';
+  count.textContent = UI.t(countText, {count: UI.number(country.servers.length)});
+  summary.append(name, count);
+  details.append(summary);
+  summary.addEventListener('click', event => {
+    event.preventDefault();
+    details.open = !details.open;
+    const saved = searching ? closedSearchCountries : openCountries;
+    const remember = searching ? !details.open : details.open;
+    if (remember) saved.add(country.key);
+    else saved.delete(country.key);
+  });
+
+  const countryLabel = document.createElement('label');
+  countryLabel.className = 'catalog-check country-check';
+  const checkbox = document.createElement('input');
+  checkbox.dataset.selectCountry = '';
+  checkbox.setAttribute('aria-label', UI.t('catalog.selectCountry', {country: country.name}));
+  bindSelection(checkbox, country.servers.map(server => server.id));
+  countryLabel.append(checkbox, UI.t('catalog.selectCountryResults'));
+  details.append(countryLabel);
+
+  const scroller = document.createElement('div');
+  scroller.className = 'country-table-scroll';
+  const table = document.createElement('table');
+  table.setAttribute('aria-label', country.name);
+  const headers = table.createTHead().insertRow();
+  for (const key of ['table.selection', 'table.location', 'table.endpoint', 'table.type', 'table.load', 'table.actions']) {
+    const header = document.createElement('th');
+    header.scope = 'col';
+    header.textContent = UI.t(key);
+    headers.append(header);
+  }
+  const tbody = table.createTBody();
+  for (const server of country.servers) renderServer(tbody, server);
+  scroller.append(table);
+  details.append(scroller);
+  return details;
+}
+function render() {
+  visibleServers = filtered();
+  catalogChecks = [];
+  $('results').textContent = UI.t('catalog.results', {count: UI.number(visibleServers.length)});
+  const countries = new Map();
+  for (const server of visibleServers) {
+    const country = server.country.trim();
+    const key = country.toLowerCase();
+    if (!countries.has(key)) {
+      countries.set(key, {key, name: countryName(country) || UI.t('catalog.unknownCountry'), servers: []});
+    }
+    countries.get(key).servers.push(server);
+  }
+  const container = $('rows');
+  container.replaceChildren();
+  const searching = Boolean($('search').value.trim());
+  const ordered = [...countries.values()].sort((a, b) => a.name.localeCompare(b.name, UI.language));
+  for (const country of ordered) container.append(renderCountry(country, searching));
+  if (!ordered.length) {
+    const empty = document.createElement('p');
+    empty.className = 'catalog-empty';
+    empty.textContent = UI.t('table.empty');
+    container.append(empty);
+  }
   updateSelection();
 }
 async function apiFetch(url, options = {}) {
@@ -194,8 +299,13 @@ $('removeAccount').addEventListener('click', () => {
   refreshAccounts();
   showKeyNotice('accounts.keyRemoved');
 });
-$('search').addEventListener('input', render); $('type').addEventListener('change', render); $('format').addEventListener('change', render);
-$('selectAll').addEventListener('change', () => { for (const server of filtered()) { if ($('selectAll').checked) selected.add(server.id); else selected.delete(server.id); } render(); });
+$('search').addEventListener('input', () => {
+  closedSearchCountries.clear();
+  render();
+});
+$('type').addEventListener('change', render);
+$('format').addEventListener('change', render);
+$('selectAll').addEventListener('change', () => selectEndpoints(visibleServers.map(server => server.id), $('selectAll').checked));
 $('refresh').addEventListener('click', () => refresh(true));
 async function doExport(ids, preview = false) {
   if (busy) return;
@@ -224,7 +334,7 @@ async function doExport(ids, preview = false) {
   finally { busy = false; updateSelection(); }
 }
 $('downloadSelected').addEventListener('click', () => doExport([...selected]));
-$('downloadAll').addEventListener('click', () => doExport(filtered().map(server => server.id)));
+$('downloadAll').addEventListener('click', () => doExport(visibleServers.map(server => server.id)));
 $('closePreview').addEventListener('click', () => $('preview').close());
 $('preview').addEventListener('close', () => { $('previewText').textContent = ''; });
 $('copyPreview').addEventListener('click', async () => {

@@ -37,11 +37,15 @@
     <div class="accountbar"><label><span data-i18n="accounts.active">Selected key</span><select id="accountsSelect"><option value="" data-i18n="accounts.none">No key selected</option></select></label><button id="removeAccount" class="subtle" data-i18n="accounts.remove">Remove key</button><span class="hint" data-i18n="accounts.hint">Keys stay in this tab’s memory. Export sends the selected key to your own panel.</span></div>
   </section>
   <section class="panel" id="locations">
-    <div class="sectionhead"><div><h2 data-i18n="catalog.heading">Public server catalog</h2><p data-i18n="catalog.intro">These locations are public Surfshark metadata, available before adding a key.</p></div><span class="pill" id="results">0 results</span></div>
+    <div class="sectionhead"><div><h2 data-i18n="catalog.heading">Public server catalog</h2><p data-i18n="catalog.intro">These locations are public Surfshark metadata, available before adding a key.</p></div><span class="pill" id="results" aria-live="polite">0 results</span></div>
     <div class="catalog-notice" role="note"><div><span class="catalog-badge" data-i18n="catalog.badge">Public catalog</span><p data-i18n="catalog.explanation">Browsing this list does not connect a Surfshark account or verify a subscription. Add a registered WireGuard key to preview or export.</p></div><span id="keyState" class="key-state">Add a key to enable export</span></div>
     <div class="toolbar"><input id="search" data-i18n-aria="catalog.searchLabel" aria-label="Search locations" data-i18n-placeholder="catalog.search" placeholder="Search locations…"><select id="type" data-i18n-aria="catalog.typeLabel" aria-label="Server type"><option value="all" data-i18n="catalog.allTypes">All types</option><option value="generic" data-i18n="catalog.standard">Standard</option><option value="static" data-i18n="catalog.static">Static IP</option></select><select id="format" data-i18n-aria="catalog.formatLabel" aria-label="Export format"><option value="conf" data-i18n="catalog.conf">WireGuard (.conf)</option><option value="json" data-i18n="catalog.json">Xray outbound (.json)</option></select><button id="downloadSelected" class="primary" data-i18n="catalog.exportSelected">↓ Export selected</button><button id="downloadAll" data-i18n="catalog.exportAll">↓ All filtered</button></div>
-    <div class="tablewrap"><table><thead><tr><th><input type="checkbox" id="selectAll" data-i18n-aria="catalog.selectAll" aria-label="Select all filtered servers"></th><th data-i18n="table.location">LOCATION</th><th data-i18n="table.endpoint">ENDPOINT</th><th data-i18n="table.type">TYPE</th><th data-i18n="table.load">LOAD</th><th data-i18n="table.actions">ACTIONS</th></tr></thead><tbody id="rows"></tbody></table></div>
-    <div class="foot"><span id="selectionHint"></span><span data-i18n="selection.protocol">UDP / 51820 · IPv4 tunnel</span></div>
+    <div class="catalog-bulk">
+      <label class="catalog-check"><input type="checkbox" id="selectAll" disabled><span data-i18n="catalog.selectAll">Select all filtered servers</span></label>
+      <span id="selectionHint" aria-live="polite"></span>
+    </div>
+    <div id="rows" class="country-list"></div>
+    <div class="foot"><span data-i18n="selection.protocol">UDP / 51820 · IPv4 tunnel</span></div>
   </section>
   <footer data-i18n="footer.notice">SurfPanel is independent and is not affiliated with Surfshark. Exported files contain private keys.</footer>
 </main>
