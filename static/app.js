@@ -4,7 +4,8 @@ const UI = window.SurfUI;
 let servers = [], selected = new Set(), accounts = new Map(), busy = false;
 let visibleServers = [], catalogChecks = [];
 const openCountries = new Set(), closedSearchCountries = new Set();
-let catalogMeta = null, copied = false;
+let catalogMeta = null;
+let copyAttempt = 0, copyFeedback = '';
 let keySequence = 0, keyNotice = null;
 let notice = {key: 'status.loading', values: {}, error: false};
 const countryCache = new Map();
@@ -200,7 +201,7 @@ function render() {
 async function apiFetch(url, options = {}) {
   const response = await fetch(url, {credentials: 'same-origin', ...options});
   if (response.status === 401) {
-    accounts.clear(); $('privateKey').value = ''; $('previewText').textContent = '';
+    accounts.clear(); $('privateKey').value = ''; setPreviewText('');
     window.location.replace('/login'); throw problem('status.expired');
   }
   return response;
@@ -323,7 +324,10 @@ async function doExport(ids, preview = false) {
       if (response.status === 404) throw problem('status.unknownServer');
       throw problem('status.exportFailed', {code: response.status});
     }
-    if (preview) { $('previewText').textContent = await response.text(); $('preview').showModal(); }
+    if (preview) {
+      setPreviewText(await response.text());
+      $('preview').showModal();
+    }
     else {
       const blob = await response.blob(), url = URL.createObjectURL(blob), link = document.createElement('a');
       link.href = url; link.download = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] || 'surfpanel-download';
@@ -336,26 +340,74 @@ async function doExport(ids, preview = false) {
 $('downloadSelected').addEventListener('click', () => doExport([...selected]));
 $('downloadAll').addEventListener('click', () => doExport(visibleServers.map(server => server.id)));
 $('closePreview').addEventListener('click', () => $('preview').close());
-$('preview').addEventListener('close', () => { $('previewText').textContent = ''; });
+$('preview').addEventListener('close', () => {
+  if (!$('preview').open) setPreviewText('');
+});
+
+function paintCopyFeedback() {
+  const message = $('previewCopyStatus');
+  message.textContent = copyFeedback ? UI.t(copyFeedback) : '';
+  message.classList.toggle('manual-copy', copyFeedback === 'preview.manualCopy');
+}
+
+function setPreviewText(text) {
+  const field = $('previewText');
+  field.value = text;
+  field.rows = Math.min(24, Math.max(8, text.split('\n').length));
+  field.setSelectionRange(0, 0);
+  field.scrollTop = 0;
+  copyAttempt++;
+  copyFeedback = '';
+  paintCopyFeedback();
+}
+
 $('copyPreview').addEventListener('click', async () => {
+  const field = $('previewText');
+  const text = field.value;
+  if (!text) return;
+  const attempt = ++copyAttempt;
+  copyFeedback = '';
+  paintCopyFeedback();
+
   try {
-    await navigator.clipboard.writeText($('previewText').textContent); copied = true;
-    $('copyPreview').textContent = UI.t('preview.copied');
-    setTimeout(() => { copied = false; $('copyPreview').textContent = UI.t('preview.copy'); }, 1500);
-  } catch { status('status.clipboard', {}, true); }
+    if (typeof navigator.clipboard?.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      if (attempt === copyAttempt && $('preview').open) {
+        copyFeedback = 'preview.copied';
+        paintCopyFeedback();
+      }
+      return;
+    }
+  } catch {
+    // If the browser denies the Clipboard API, try copying the field selection.
+  }
+
+  if (attempt !== copyAttempt || !$('preview').open) return;
+  field.focus({preventScroll: true});
+  field.setSelectionRange(0, text.length);
+  let copied = false;
+  try {
+    // On plain HTTP the Clipboard API is often unavailable. This runs in the click handler.
+    copied = document.execCommand?.('copy') === true;
+  } catch {
+    // Keep the full selection ready for the browser's Copy action.
+  }
+  if (copied) $('copyPreview').focus({preventScroll: true});
+  copyFeedback = copied ? 'preview.copied' : 'preview.manualCopy';
+  paintCopyFeedback();
 });
 $('logout').addEventListener('click', async () => {
   $('logout').disabled = true;
   try {
     const response = await fetch('/auth/logout', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-SurfPanel': '1'}, body: '{}'});
     if (!response.ok) throw problem('status.logoutFailed');
-    accounts.clear(); selected.clear(); $('privateKey').value = ''; $('previewText').textContent = ''; window.location.replace('/login');
+    accounts.clear(); selected.clear(); $('privateKey').value = ''; setPreviewText(''); window.location.replace('/login');
   } catch (error) { showError(error); $('logout').disabled = false; }
 });
 document.addEventListener('surfpanel:preferences', () => {
   const active = $('accountsSelect').value; refreshAccounts(active); updateStats(); render(); paintStatus();
   paintKeyNotice();
-  $('copyPreview').textContent = UI.t(copied ? 'preview.copied' : 'preview.copy');
+  paintCopyFeedback();
 });
 window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
 refreshAccounts(); render(); refresh();

@@ -49,5 +49,16 @@
   </section>
   <footer data-i18n="footer.notice">SurfPanel is independent and is not affiliated with Surfshark. Exported files contain private keys.</footer>
 </main>
-<dialog id="preview"><div class="sectionhead"><h2 data-i18n="preview.heading">Configuration preview</h2><button id="closePreview" data-i18n="preview.close">Close</button></div><pre id="previewText" dir="ltr"></pre><button id="copyPreview" class="primary" data-i18n="preview.copy">Copy configuration</button></dialog>
+<dialog id="preview" aria-labelledby="previewTitle">
+  <div class="sectionhead">
+    <h2 id="previewTitle" data-i18n="preview.heading">Configuration preview</h2>
+    <button id="closePreview" type="button" data-i18n="preview.close">Close</button>
+  </div>
+  <textarea id="previewText" dir="ltr" rows="12" readonly spellcheck="false" autocomplete="off"
+    aria-label="Configuration text" data-i18n-aria="preview.text"></textarea>
+  <div class="preview-actions">
+    <button id="copyPreview" class="primary" type="button" data-i18n="preview.copy">Copy configuration</button>
+    <p id="previewCopyStatus" role="status" aria-atomic="true"></p>
+  </div>
+</dialog>
 </body></html>
