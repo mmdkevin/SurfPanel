@@ -48,6 +48,20 @@ sudo bash install.sh --update
 
 برای آپدیت، تغییرات Git فقط با fast-forward دریافت می‌شوند و رمز قبلی حفظ می‌شود. برای نصب اولیه از ZIP یا checkout محلی، `sudo bash install.sh` را از داخل پروژه بزنید. گزینه `--port 8081` برای تغییر پورت داخلی و `--help` برای راهنماست. تغییرات سرویس HTTPS در `.env` حفظ می‌شوند. برای غیرفعال کردن انتشار HTTPS ابتدا `sudo docker compose stop caddy` و `sudo docker compose rm -f caddy` را اجرا کنید، سپس دو خط `PANEL_DOMAIN` و `COMPOSE_FILE` را از `.env` حذف کنید و دوباره اسکریپت را اجرا کنید.
 
+### رفع خطای Permission denied هنگام نصب
+
+اگر کانتینر مرتب ری‌استارت می‌شود و لاگ `PermissionError: [Errno 13] Permission denied: '/app/app.py'` دارد، علت مجوزهای محدود فایل‌های clone شده با `umask 077` است. Docker این مجوزها را هنگام `COPY` حفظ می‌کند، اما برنامه با کاربر 10001 اجرا می‌شود. Dockerfile اصلاح‌شده مجوز فایل‌های برنامه را فقط داخل ایمیج تنظیم می‌کند؛ مجوز `.env` روی سرور 600 باقی می‌ماند.
+
+پس از دریافت نسخه اصلاح‌شده، از همان مسیر نصب دوباره ایمیج را بسازید:
+
+```bash
+cd /opt/SurfPanel
+sudo docker compose up -d --build --wait --wait-timeout 120
+sudo docker compose ps
+```
+
+در نسخه اصلاح‌شده، health check صفحه اصلی را با اطلاعات ورود بررسی می‌کند. اگر بررسی نصاب شکست بخورد، آخرین خطای HTTP یا اتصال، وضعیت کانتینر و لاگ‌های اخیر خودکار نمایش داده می‌شوند.
+
 ## استفاده
 
 1. در https://my.surfshark.com/ مسیر VPN > Manual setup > WireGuard را باز کنید و کلید ثبت‌شده را دریافت کنید؛ ترجیحاً کلید جداگانه برای این کاربرد بسازید.
@@ -70,13 +84,15 @@ docker compose up -d --build
 
 For development without Docker (Python 3.11+): create a virtualenv, install `requirements.txt`, set `PANEL_PASSWORD` (>=16 characters) and optionally `PANEL_USER`, then run `uvicorn app:app --host 127.0.0.1 --port 8080 --no-access-log`. To run tests: install httpx in the virtualenv and use `python -m unittest discover -s tests -v`. Tests use synthetic catalog data and keys, not your account.
 
+To exercise the installation permission regression on Linux with Docker Compose, run `SURFPANEL_TEST_DOCKER=1 python -m unittest discover -s tests -p test_deployment.py -v`. It builds from a temporary 0700/0600 context, waits for authenticated container health, checks the UI/assets as the non-root user, and removes its test containers and image.
+
 ## Security and limitations
 
 - Browser-only in-memory account list. The private key is sent to your own server only during export; the server generates files in memory, not on disk. No account secrets sent to Surfshark by this app. No persistent account storage or automatic registration/renewal. Key registration and subscription validity are not checked.
 - The app retrieves public cluster metadata from `https://api.surfshark.com/v4/server/clusters/generic` and `/static` using HTTPS without following redirects. These provider-operated endpoints are not a guaranteed public API contract. Each hostname is a cluster, not necessarily an individual physical server. Shared static clusters are not paid Dedicated IP. Hostnames are used for endpoints; no raw IP enumeration, DNS probing, or latency measurement. Public keys appear in generated configs.
 - Generates IPv4-only WireGuard routes. Does not connect a VPN or configure host routing/firewall/IPv6 leak protection. Test one config on your actual client before bulk use. Xray export is an outbound snippet and DNS/routing is configured separately in Xray.
 - Container runs non-root, read-only, with dropped capabilities; local bind by default. Basic authentication, no-store response headers and no third-party UI assets. Not a complete security audit. Top-level dependencies are pinned but transitive dependencies/base image are not digest-locked.
-- Local API/unit tests passed with mock catalog data. Installer syntax, embedded Python, and YAML were checked locally; full installation on Ubuntu and Docker build not run here (Docker unavailable); browser end-to-end navigation blocked by environment policy; live provider fetch blocked by DNS/network restrictions. No real VPN handshake tested.
+- Local API/unit tests passed with mock catalog data. Authenticated health probes were checked against local HTTP success, authentication failure, server failure, unexpected content, redirects, and connection failure; embedded Python and YAML were parsed. Full installation on Ubuntu and the Docker regression test were not run here (Docker unavailable). No live provider fetch or real VPN handshake was tested.
 
 ## References
 

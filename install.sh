@@ -152,22 +152,35 @@ log 'Building and starting SurfPanel...'
 docker compose config --quiet
 docker compose up -d --build
 log 'Checking actual authenticated HTTP response...'
-python3 - <<'PY'
-import base64, pathlib, time, urllib.request
+if ! python3 - <<'PY'
+import base64, pathlib, time, urllib.error, urllib.request
 v=dict(l.split('=',1) for l in pathlib.Path('.env').read_text().splitlines())
 url='http://127.0.0.1:'+v['PANEL_PORT']+'/'
 req=urllib.request.Request(url,headers={'Authorization':'Basic '+base64.b64encode((v['PANEL_USER']+':'+v['PANEL_PASSWORD']).encode()).decode()})
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs): return None
 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+last_error='No successful HTTP response'
 for _ in range(30):
     try:
         with opener.open(req,timeout=2) as r:
             if r.status==200 and b'SurfPanel' in r.read(65536): break
-    except Exception: pass
+            last_error=f'HTTP {r.status}; expected the SurfPanel page'
+    except urllib.error.HTTPError as exc:
+        last_error=f'HTTP {exc.code}'
+    except urllib.error.URLError as exc:
+        last_error=f'Connection failed: {exc.reason}'
+    except Exception as exc:
+        last_error=type(exc).__name__
     time.sleep(2)
-else: raise SystemExit('Panel health check failed. Run docker compose ps and docker compose logs --tail=100 in the installation directory.')
+else: raise SystemExit(f'Panel health check failed at {url}: {last_error}')
 PY
+then
+  log 'Health check failed; showing SurfPanel container status and recent logs...'
+  docker compose ps --all surfpanel || true
+  docker compose logs --no-color --tail=80 surfpanel || true
+  die "Panel did not become ready. Review the logs above. Installation directory: $DEST"
+fi
 port=$(sed -n 's/^PANEL_PORT=//p' .env)
 active_domain=$(sed -n 's/^PANEL_DOMAIN=//p' .env)
 log 'Panel is running and local login check passed.'
