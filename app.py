@@ -230,10 +230,17 @@ def login_page(request: Incoming):
         return RedirectResponse('/', status_code=303)
     return FileResponse(ROOT/'static/login.html')
 
+
+@app.get('/api/docs', include_in_schema=False)
+def api_docs(request: Incoming):
+    if not has_session(request):
+        return RedirectResponse('/login', status_code=303)
+    return FileResponse(ROOT/'static/docs.html')
+
 @app.get('/assets/{name}', include_in_schema=False)
 def asset(name: str, request: Incoming):
-    if name not in ('app.js', 'style.css', 'login.js', 'login.css', 'preferences.js', 'preferences.css'): raise HTTPException(404)
-    if name in ('app.js', 'style.css'):
+    if name not in ('app.js', 'style.css', 'login.js', 'login.css', 'preferences.js', 'preferences.css', 'docs.js', 'docs.css'): raise HTTPException(404)
+    if name in ('app.js', 'style.css', 'docs.js', 'docs.css'):
         authenticate(request)
     return FileResponse(ROOT/'static'/name)
 
@@ -241,7 +248,7 @@ def asset(name: str, request: Incoming):
 @app.get('/api/health', dependencies=[Depends(authenticate)], include_in_schema=False)
 def health():
     # Check UI files as the container user, not just the authentication layer.
-    for name in ('index.html', 'app.js', 'style.css', 'login.html', 'login.css', 'login.js', 'preferences.js', 'preferences.css'):
+    for name in ('index.html', 'app.js', 'style.css', 'login.html', 'login.css', 'login.js', 'preferences.js', 'preferences.css', 'docs.html', 'docs.css', 'docs.js'):
         with (ROOT/'static'/name).open('rb') as asset_file:
             asset_file.read(1)
     return {'app': 'SurfPanel', 'status': 'ok'}

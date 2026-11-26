@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>راهنمای API · SurfPanel</title>
+<script src="/assets/preferences.js"></script><link rel="stylesheet" href="/assets/preferences.css"><link rel="stylesheet" href="/assets/docs.css"><script defer src="/assets/docs.js"></script></head>
+<body data-page="docs"><div class="docs-shell">
+<header class="docs-header"><a class="docs-brand" href="/" dir="ltr"><span>S</span>SurfPanel <small>API</small></a><div class="preferences" aria-label="Display settings">
+  <label class="preference-language"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><ellipse cx="12" cy="12" rx="4" ry="9" stroke="currentColor" stroke-width="1.5"/><path d="M3 12h18" stroke="currentColor" stroke-width="1.5"/></svg><span class="sr-only" data-i18n="settings.language">Language</span><select data-language-select data-i18n-aria="settings.language" aria-label="Language"><option value="fa">فارسی</option><option value="en">English</option></select></label>
+  <button class="theme-toggle" data-theme-toggle type="button" aria-label="Light mode"><svg class="theme-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><svg class="theme-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span data-theme-label>Light mode</span></button>
+</div><a class="back-link" href="/" data-i18n="docs.back">بازگشت به داشبورد</a></header>
+<section class="docs-hero"><div><div class="eyebrow" dir="ltr">DEVELOPER REFERENCE <span>v1.0</span></div><h1 data-i18n="docs.heading">راهنمای API پنل SurfPanel</h1><p data-i18n="docs.intro">اسکریپت‌ها و برنامه‌هایت را به پنل خودت متصل کن.</p></div><a class="raw-link" href="/api/schema" target="_blank" rel="noopener" data-i18n="docs.raw">مشخصات OpenAPI به صورت JSON</a></section>
+<div class="scope-note" data-i18n="docs.scope">این راهنمای API پنل SurfPanel خودت است؛ مربوط به API حساب Surfshark یا واردکردن توکن حساب نیست.</div>
+<div class="docs-layout"><nav class="docs-nav"><strong data-i18n="docs.contents">در این صفحه</strong><a href="#start" data-i18n="docs.start">شروع استفاده</a><a href="#authentication" data-i18n="docs.authentication">احراز هویت</a><a href="#servers" data-i18n="docs.catalog">فهرست سرورها</a><a href="#export" data-i18n="docs.export">دریافت کانفیگ</a><a href="#health" data-i18n="docs.health">سلامت پنل</a><a href="#errors" data-i18n="docs.errors">خطاها و پاسخ‌ها</a></nav>
+<main>
+<section class="doc-card" id="start"><h2 data-i18n="docs.start">شروع استفاده</h2><p data-i18n="docs.startHelp"></p><label class="base-label" data-i18n="docs.base">آدرس پایه</label><code class="base-url" id="baseUrl" dir="ltr"></code><p class="muted" data-i18n="docs.baseHelp"></p></section>
+<section class="doc-card" id="authentication"><h2 data-i18n="docs.authentication">احراز هویت</h2><p data-i18n="docs.authHelp"></p><p data-i18n="docs.authPrompt"></p><div class="inline-note"><code dir="ltr">X-SurfPanel: 1</code><p data-i18n="docs.postHeader"></p></div><p class="muted" data-i18n="docs.transport"></p></section>
+<section class="doc-card" id="servers"><div class="endpoint"><span class="method get">GET</span><code dir="ltr">/api/servers</code></div><h2 data-i18n="docs.catalog">فهرست سرورها</h2><p data-i18n="docs.catalogHelp"></p><div class="table-wrap"><table><thead><tr><th data-i18n="docs.parameter"></th><th data-i18n="docs.type"></th><th data-i18n="docs.description"></th></tr></thead><tbody><tr><td><code>refresh</code></td><td><code>boolean</code></td><td data-i18n="docs.refreshHelp"></td></tr></tbody></table></div>
+<div class="code-header"><span data-i18n="docs.request"></span><button type="button" data-copy-for="serversExample" data-i18n="docs.copy">کپی</button></div><pre id="serversExample" dir="ltr"></pre>
+<details><summary data-i18n="docs.response">نمونهٔ پاسخ</summary><pre dir="ltr">{
+  "rows": [{
+    "id": "SERVER_ID",
+    "location": "Frankfurt",
+    "country": "Germany",
+    "host": "de-fra.prod.surfshark.com",
+    "type": "generic",
+    "port": 51820,
+    "load": 22
+  }],
+  "updated": 1700000000,
+  "errors": []
+}</pre></details></section>
+<section class="doc-card" id="export"><div class="endpoint"><span class="method post">POST</span><code dir="ltr">/api/export</code></div><h2 data-i18n="docs.export">دریافت کانفیگ</h2><p data-i18n="docs.exportHelp"></p><div class="table-wrap"><table><thead><tr><th data-i18n="docs.parameter"></th><th data-i18n="docs.type"></th><th data-i18n="docs.description"></th></tr></thead><tbody><tr><td><code>private_key</code></td><td><code>string</code></td><td data-i18n="docs.keyHelp"></td></tr><tr><td><code>ids</code></td><td><code>string[]</code></td><td data-i18n="docs.idsHelp"></td></tr><tr><td><code>format</code></td><td><code>string</code></td><td data-i18n="docs.formatHelp"></td></tr></tbody></table></div>
+<div class="code-header"><span data-i18n="docs.payload"></span><button type="button" data-copy-for="payloadExample" data-i18n="docs.copy">کپی</button></div><pre id="payloadExample" dir="ltr">{
+  "private_key": "YOUR_REGISTERED_WIREGUARD_PRIVATE_KEY",
+  "ids": ["SERVER_ID"],
+  "format": "conf"
+}</pre><p class="muted" data-i18n="docs.payloadHelp"></p>
+<div class="code-header"><span data-i18n="docs.request"></span><button type="button" data-copy-for="exportExample" data-i18n="docs.copy">کپی</button></div><pre id="exportExample" dir="ltr"></pre><p class="inline-note" data-i18n="docs.exportResult"></p></section>
+<section class="doc-card" id="health"><div class="endpoint"><span class="method get">GET</span><code dir="ltr">/api/health</code></div><h2 data-i18n="docs.health">سلامت پنل</h2><p data-i18n="docs.healthHelp"></p><div class="code-header"><span data-i18n="docs.request"></span><button type="button" data-copy-for="healthExample" data-i18n="docs.copy">کپی</button></div><pre id="healthExample" dir="ltr"></pre><pre dir="ltr">{"app": "SurfPanel", "status": "ok"}</pre></section>
+<section class="doc-card" id="errors"><h2 data-i18n="docs.errors">خطاها و پاسخ‌ها</h2><p data-i18n="docs.errorIntro"></p><div class="table-wrap"><table><thead><tr><th data-i18n="docs.status"></th><th data-i18n="docs.description"></th></tr></thead><tbody><tr><td><code>400</code></td><td data-i18n="docs.error400"></td></tr><tr><td><code>401</code></td><td data-i18n="docs.error401"></td></tr><tr><td><code>403</code></td><td data-i18n="docs.error403"></td></tr><tr><td><code>404</code></td><td data-i18n="docs.error404"></td></tr><tr><td><code>413</code></td><td data-i18n="docs.error413"></td></tr><tr><td><code>422</code></td><td data-i18n="docs.error422"></td></tr><tr><td><code>502</code></td><td data-i18n="docs.error502"></td></tr></tbody></table></div><p class="muted" data-i18n="docs.schemaHelp"></p></section>
+<p id="copyStatus" class="copy-status" role="status" hidden></p>
+</main></div></div></body></html>
