@@ -1,4 +1,5 @@
 'use strict';
+const UI = window.SurfUI;
 const form = document.getElementById('loginForm');
 const username = document.getElementById('username');
 const password = document.getElementById('password');
@@ -6,81 +7,52 @@ const toggle = document.getElementById('togglePassword');
 const submit = document.getElementById('signIn');
 const message = document.getElementById('formMessage');
 const capsLock = document.getElementById('capsLock');
-let cooldown = null;
-
+let cooldown = null, retryUntil = 0, busy = false, errorKey = '';
+function paint() {
+  toggle.setAttribute('aria-label', UI.t(password.type === 'password' ? 'login.showPassword' : 'login.hidePassword'));
+  message.textContent = errorKey ? UI.t(errorKey) : ''; message.hidden = !errorKey;
+  const remaining = Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000));
+  submit.disabled = busy || remaining > 0;
+  submit.querySelector('.button-label').textContent = busy ? UI.t('login.loading') : remaining ? UI.t('login.retry', {seconds: UI.number(remaining)}) : UI.t('login.submit');
+}
 function clearError() {
-  message.hidden = true;
-  username.removeAttribute('aria-invalid');
-  password.removeAttribute('aria-invalid');
+  errorKey = ''; username.removeAttribute('aria-invalid'); password.removeAttribute('aria-invalid');
+  username.setCustomValidity(''); password.setCustomValidity(''); paint();
 }
-
 toggle.addEventListener('click', () => {
-  const reveal = password.type === 'password';
-  password.type = reveal ? 'text' : 'password';
-  toggle.setAttribute('aria-pressed', String(reveal));
-  toggle.setAttribute('aria-label', reveal ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور');
-  password.focus();
+  const reveal = password.type === 'password'; password.type = reveal ? 'text' : 'password';
+  toggle.setAttribute('aria-pressed', String(reveal)); paint(); password.focus();
 });
-
-for (const event of ['keydown', 'keyup']) {
-  password.addEventListener(event, e => { capsLock.hidden = !e.getModifierState('CapsLock'); });
-}
+for (const event of ['keydown', 'keyup']) password.addEventListener(event, e => { capsLock.hidden = !e.getModifierState('CapsLock'); });
 password.addEventListener('blur', () => { capsLock.hidden = true; });
-username.addEventListener('input', clearError);
-password.addEventListener('input', clearError);
-
+username.addEventListener('input', clearError); password.addEventListener('input', clearError);
+username.addEventListener('invalid', () => username.setCustomValidity(UI.t('login.requiredUser')));
+password.addEventListener('invalid', () => password.setCustomValidity(UI.t('login.requiredPassword')));
 form.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (submit.disabled) return;
-  clearError();
-  submit.disabled = true;
-  submit.classList.add('busy');
-  submit.querySelector('.button-label').textContent = 'در حال ورود…';
-  form.setAttribute('aria-busy', 'true');
+  event.preventDefault(); if (submit.disabled) return;
+  clearError(); busy = true; submit.classList.add('busy'); form.setAttribute('aria-busy', 'true'); paint();
   let signedIn = false;
-  let retryAfter = 0;
   try {
     const response = await fetch('/auth/login', {
-      method: 'POST', credentials: 'same-origin',
-      headers: {'Content-Type': 'application/json', 'X-SurfPanel': '1'},
-      body: JSON.stringify({username: username.value.trim(), password: password.value}),
-      signal: AbortSignal.timeout(15000),
+      method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-SurfPanel': '1'},
+      body: JSON.stringify({username: username.value.trim(), password: password.value}), signal: AbortSignal.timeout(15000),
     });
-    if (response.ok) {
-      signedIn = true;
-      password.value = '';
-      window.location.replace('/');
-      return;
-    }
+    if (response.ok) { signedIn = true; password.value = ''; window.location.replace('/'); return; }
     if (response.status === 401) {
-      username.setAttribute('aria-invalid', 'true');
-      password.setAttribute('aria-invalid', 'true');
-      password.focus();
-      password.select();
-      throw Error('نام کاربری یا رمز عبور درست نیست. دوباره بررسی کن.');
-    }
-    if (response.status === 429) {
-      retryAfter = Math.min(60, Math.max(1, Number(response.headers.get('Retry-After')) || 60));
-      throw Error('تعداد تلاش‌ها زیاد شده است. کمی صبر کن و دوباره وارد شو.');
-    }
-    throw Error('ورود انجام نشد. چند لحظه دیگر دوباره تلاش کن.');
-  } catch (error) {
-    message.textContent = error instanceof TypeError || error.name === 'TimeoutError'
-      ? 'ارتباط با پنل برقرار نشد. اتصال را بررسی کن و دوباره تلاش کن.'
-      : error.message;
-    message.hidden = false;
-  } finally {
-    if (!signedIn) {
-      submit.classList.remove('busy');
-      form.removeAttribute('aria-busy');
-      submit.querySelector('.button-label').textContent = 'ورود به پنل';
-      submit.disabled = retryAfter > 0;
-      if (retryAfter) {
-        clearTimeout(cooldown);
-        cooldown = setTimeout(() => { submit.disabled = false; }, retryAfter * 1000);
-      }
-    }
-  }
+      username.setAttribute('aria-invalid', 'true'); password.setAttribute('aria-invalid', 'true');
+      password.focus(); password.select(); errorKey = 'login.invalid';
+    } else if (response.status === 429) {
+      const seconds = Math.min(60, Math.max(1, Number(response.headers.get('Retry-After')) || 60));
+      retryUntil = Date.now() + seconds * 1000; errorKey = 'login.limited';
+      clearInterval(cooldown); cooldown = setInterval(() => {
+        paint(); if (Date.now() >= retryUntil) { clearInterval(cooldown); cooldown = null; }
+      }, 1000);
+    } else { errorKey = 'login.failed'; }
+  } catch { errorKey = 'login.network'; }
+  finally { if (!signedIn) { busy = false; submit.classList.remove('busy'); form.removeAttribute('aria-busy'); paint(); } }
 });
-
+document.addEventListener('surfpanel:preferences', () => {
+  username.setCustomValidity(''); password.setCustomValidity(''); paint();
+});
 window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
+paint();

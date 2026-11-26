@@ -3,66 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
   <title>ورود به SurfPanel</title>
+  <script src="/assets/preferences.js"></script>
+  <link rel="stylesheet" href="/assets/preferences.css">
   <link rel="stylesheet" href="/assets/login.css">
   <script defer src="/assets/login.js"></script>
 </head>
-<body>
+<body data-page="login">
   <div class="page-shell">
     <header class="topbar">
       <a class="brand" href="/login" aria-label="SurfPanel" dir="ltr">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><path d="M5 19c4-10 8 10 13 0s8-2 9-1M5 12c4-10 8 10 13 0s8-2 9-1" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg></span>
         <span>Surf<span class="brand-light">Panel</span><small>WIREGUARD STUDIO</small></span>
       </a>
-      <span class="instance-badge"><span></span> فضای اختصاصی شما</span>
+      <div class="top-actions"><div class="preferences" aria-label="Display settings">
+  <label class="preference-language"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><ellipse cx="12" cy="12" rx="4" ry="9" stroke="currentColor" stroke-width="1.5"/><path d="M3 12h18" stroke="currentColor" stroke-width="1.5"/></svg><span class="sr-only" data-i18n="settings.language">Language</span><select data-language-select data-i18n-aria="settings.language" aria-label="Language"><option value="fa">فارسی</option><option value="en">English</option></select></label>
+  <button class="theme-toggle" data-theme-toggle type="button" aria-label="Light mode"><svg class="theme-sun" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><svg class="theme-moon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span data-theme-label>Light mode</span></button>
+</div><span class="instance-badge"><span></span><span data-i18n="login.instance">فضای اختصاصی شما</span></span></div>
     </header>
 
     <main class="login-layout">
       <section class="login-card" aria-labelledby="loginTitle">
-        <div class="card-topline"><span class="card-step" dir="ltr">01 / SIGN IN</span><span class="key-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M9.5 14.5a5 5 0 1 0-3.54-8.54 5 5 0 0 0 3.54 8.54ZM13 13l7 7m-2-2 2-2m-5-1 2-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span></div>
-        <div class="welcome-label">خوش برگشتی</div>
-        <h1 id="loginTitle">وارد پنل خودت شو<span>.</span></h1>
-        <p class="intro">برای مدیریت کلیدها و ساخت کانفیگ، وارد حساب خودت شو.</p>
+        <div class="card-topline"><span class="card-step" data-i18n="login.step">۰۱ / ورود به پنل</span><span class="key-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M9.5 14.5a5 5 0 1 0-3.54-8.54 5 5 0 0 0 3.54 8.54ZM13 13l7 7m-2-2 2-2m-5-1 2-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span></div>
+        <div class="welcome-label" data-i18n="login.welcome">خوش برگشتی</div>
+        <h1 id="loginTitle"><span data-i18n="login.heading">وارد پنل خودت شو</span><span class="punctuation">.</span></h1>
+        <p class="intro" data-i18n="login.intro">کلیدهایت را مدیریت کن و کانفیگ بعدی را بساز.</p>
 
         <form id="loginForm" action="/auth/login" method="post">
-          <label for="username">نام کاربری</label>
+          <label for="username" data-i18n="login.username">نام کاربری</label>
           <div class="input-wrap">
             <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.6"/><path d="M5 20v-2a7 7 0 0 1 14 0v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             <input id="username" name="username" type="text" dir="ltr" placeholder="admin" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required autofocus>
           </div>
 
-          <label for="password">رمز عبور</label>
+          <label for="password" data-i18n="login.password">رمز عبور</label>
           <div class="input-wrap password-wrap">
             <svg class="input-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            <input id="password" name="password" type="password" dir="ltr" placeholder="رمز عبور پنل" autocomplete="current-password" required aria-describedby="capsLock formMessage">
+            <input id="password" name="password" type="password" dir="ltr" placeholder="رمز عبور پنل" data-i18n-placeholder="login.passwordPlaceholder" autocomplete="current-password" required aria-describedby="capsLock formMessage">
             <button id="togglePassword" class="eye-button" type="button" aria-label="نمایش رمز عبور" aria-pressed="false" aria-controls="password">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.6"/><path class="eye-slash" d="m4 3 16 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </button>
           </div>
-          <p id="capsLock" class="caps-lock" hidden>کلید Caps Lock روشن است.</p>
+          <p id="capsLock" class="caps-lock" data-i18n="login.capsLock" hidden>کلید Caps Lock روشن است.</p>
           <div id="formMessage" class="form-message" role="alert" aria-live="polite" hidden></div>
-          <button id="signIn" class="sign-in" type="submit"><span class="button-label">ورود به پنل</span><svg class="button-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5m6 6-6-6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="spinner" aria-hidden="true"></span></button>
-          <noscript><p class="form-message">برای ورود، JavaScript مرورگر را فعال کنید.</p></noscript>
+          <button id="signIn" class="sign-in" type="submit"><span class="button-label" data-i18n="login.submit">ورود به پنل</span><svg class="button-arrow" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M19 12H5m6 6-6-6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="spinner" aria-hidden="true"></span></button>
+          <noscript><p class="form-message" data-i18n="login.noScript">برای ورود، JavaScript مرورگر را فعال کنید.</p></noscript>
         </form>
 
-        <div class="login-note"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M12 11v5m0-9v.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><p>نام کاربری و رمز همان اطلاعاتی است که در پایان نصب پنل نمایش داده شد.</p></div>
+        <div class="login-note"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><path d="M12 11v5m0-9v.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><p data-i18n="login.note">نام کاربری و رمز همان اطلاعاتی است که در پایان نصب پنل نمایش داده شد.</p></div>
       </section>
 
       <section class="showcase" aria-label="SurfPanel WireGuard Studio">
-        <div class="showcase-copy"><div class="eyebrow" dir="ltr"><span></span> YOUR CONNECTION. YOUR CONTROL.</div><h2>یک ورودی.<br>همهٔ مسیرها<span>.</span></h2><p>کلیدهایت را مدیریت کن، مقصدت را انتخاب کن<br class="desktop-break"> و کانفیگ بعدی را بساز.</p></div>
+        <div class="showcase-copy"><div class="eyebrow" dir="ltr"><span></span><span data-i18n="login.tagline">اتصال تو، در اختیار تو</span></div><h2><span data-i18n="login.heroOne">یک ورودی.</span><br><span data-i18n="login.heroTwo">همهٔ مسیرها</span><span class="punctuation">.</span></h2><p data-i18n="login.heroIntro">کلیدهایت را مدیریت کن، مقصدت را انتخاب کن و کانفیگ بعدی را بساز.</p></div>
         <div class="network-art" aria-hidden="true">
           <div class="orbital-ring ring-one"></div><div class="orbital-ring ring-two"></div><div class="orbital-ring ring-three"></div>
           <div class="globe"><div class="globe-lat lat-one"></div><div class="globe-lat lat-two"></div><div class="globe-lat lat-three"></div><div class="globe-meridian meridian-one"></div><div class="globe-meridian meridian-two"></div><div class="globe-equator"></div><div class="globe-core"><svg viewBox="0 0 32 32" fill="none"><path d="M5 19c4-10 8 10 13 0s8-2 9-1M5 12c4-10 8 10 13 0s8-2 9-1" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div></div>
-          <div class="route-card route-one" dir="ltr"><span class="route-icon">DE</span><span>Frankfurt<small>WIREGUARD ENDPOINT</small></span><span class="route-dot"></span></div>
-          <div class="route-card route-two" dir="ltr"><span class="route-icon">NL</span><span>Amsterdam<small>WIREGUARD ENDPOINT</small></span><span class="route-dot"></span></div>
+          <div class="route-card route-one" dir="ltr"><span class="route-icon">DE</span><span><span data-i18n="login.frankfurt">فرانکفورت</span><small data-i18n="login.endpoint">مقصد وایرگارد</small></span><span class="route-dot"></span></div>
+          <div class="route-card route-two" dir="ltr"><span class="route-icon">NL</span><span><span data-i18n="login.amsterdam">آمستردام</span><small data-i18n="login.endpoint">مقصد وایرگارد</small></span><span class="route-dot"></span></div>
           <span class="orbit-node node-one"></span><span class="orbit-node node-two"></span>
           <div class="protocol-chip" dir="ltr"><span></span> WireGuard <i>/</i> UDP 51820</div>
         </div>
-        <div class="showcase-bottom"><span>از انتخاب مقصد تا خروجی کانفیگ</span><span class="line"></span><span dir="ltr">ALL IN ONE PLACE</span></div>
+        <div class="showcase-bottom"><span data-i18n="login.heroFoot">از انتخاب مقصد تا خروجی کانفیگ</span><span class="line"></span><span data-i18n="login.allInOne">همه‌چیز در یک پنل</span></div>
       </section>
     </main>
-    <footer><span dir="ltr">SurfPanel <span class="footer-dot">·</span> Independent WireGuard utility</span><span>دسترسی فقط برای مدیر پنل</span></footer>
+    <footer><span>SurfPanel <span class="footer-dot">·</span><span data-i18n="login.footer">ابزار مستقل وایرگارد</span></span><span data-i18n="login.adminOnly">دسترسی فقط برای مدیر پنل</span></footer>
   </div>
 </body>
 </html>

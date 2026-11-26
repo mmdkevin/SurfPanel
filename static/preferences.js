@@ -1,0 +1,181 @@
+'use strict';
+(() => {
+  const messages = {
+    en: {
+      'settings.language': 'Language', 'theme.light': 'Light mode', 'theme.dark': 'Dark mode',
+      'login.pageTitle': 'Sign in · SurfPanel', 'dashboard.pageTitle': 'SurfPanel · WireGuard',
+      'login.instance': 'Your private workspace', 'login.step': '01 / SIGN IN',
+      'login.welcome': 'Welcome back', 'login.heading': 'Sign in to your panel',
+      'login.intro': 'Manage your keys and build your next configuration.',
+      'login.username': 'Username', 'login.password': 'Password', 'login.passwordPlaceholder': 'Your panel password',
+      'login.showPassword': 'Show password', 'login.hidePassword': 'Hide password',
+      'login.capsLock': 'Caps Lock is on.', 'login.submit': 'Sign in', 'login.loading': 'Signing in…',
+      'login.requiredUser': 'Enter your username.', 'login.requiredPassword': 'Enter your password.',
+      'login.invalid': 'The username or password is incorrect. Please try again.',
+      'login.limited': 'Too many attempts. Wait a moment before trying again.',
+      'login.retry': 'Try again in {seconds}s', 'login.failed': 'Could not sign in. Please try again shortly.',
+      'login.network': 'Could not reach the panel. Check your connection and try again.',
+      'login.note': 'Use the username and password displayed at the end of installation.',
+      'login.noScript': 'Enable JavaScript in your browser to sign in.',
+      'login.tagline': 'YOUR CONNECTION. YOUR CONTROL.', 'login.heroOne': 'One sign-in.',
+      'login.heroTwo': 'Every destination', 'login.heroIntro': 'Manage your keys, choose a location and build your next configuration.',
+      'login.heroFoot': 'From location to configuration', 'login.allInOne': 'ALL IN ONE PLACE',
+      'login.frankfurt': 'Frankfurt', 'login.amsterdam': 'Amsterdam', 'login.endpoint': 'WIREGUARD ENDPOINT',
+      'login.footer': 'Independent WireGuard utility', 'login.adminOnly': 'Panel administrator access',
+      'nav.overview': 'Overview', 'nav.accounts': 'Account keys', 'nav.locations': 'Locations',
+      'nav.schema': 'API reference', 'nav.logout': 'Sign out', 'nav.hosted': 'Self-hosted', 'nav.instance': 'Your panel instance',
+      'dashboard.eyebrow': 'CONTROL CENTER / SURFSHARK', 'dashboard.heading': 'WireGuard dashboard',
+      'dashboard.intro': 'Browse the public catalog. Export with your registered key.',
+      'dashboard.refresh': 'Refresh servers', 'stats.clusters': 'PUBLIC CLUSTERS', 'stats.endpoints': 'WireGuard endpoints',
+      'stats.countries': 'COUNTRIES', 'stats.source': 'In the public catalog', 'stats.static': 'STATIC CLUSTERS',
+      'stats.shared': 'Shared static IP locations', 'stats.selected': 'SELECTED', 'stats.ready': 'Ready to export',
+      'accounts.heading': 'WireGuard keys',
+      'accounts.intro': 'Add a private key already registered with Surfshark. No account API token is needed.',
+      'accounts.session': 'This tab only', 'accounts.label': 'Key label', 'accounts.labelPlaceholder': 'e.g. Main account',
+      'accounts.privateKey': 'WireGuard private key', 'accounts.keyPlaceholder': '32-byte Base64 private key',
+      'accounts.add': '+ Add key', 'accounts.active': 'Selected key', 'accounts.none': 'No key selected',
+      'accounts.remove': 'Remove key',
+      'accounts.hint': 'Keys stay in this tab’s memory. Export sends the selected key to your own panel.',
+      'catalog.heading': 'Public server catalog',
+      'catalog.intro': 'These locations are public Surfshark metadata, available before adding a key.',
+      'catalog.badge': 'Public catalog',
+      'catalog.explanation': 'Browsing this list does not connect a Surfshark account or verify a subscription. Add a registered WireGuard key to preview or export.',
+      'catalog.noKey': 'Add a key to enable export', 'catalog.keySelected': 'Key selected for export',
+      'catalog.results': '{count} results', 'catalog.search': 'Search locations…', 'catalog.searchLabel': 'Search locations',
+      'catalog.typeLabel': 'Server type', 'catalog.allTypes': 'All types', 'catalog.standard': 'Standard',
+      'catalog.static': 'Static IP', 'catalog.formatLabel': 'Export format', 'catalog.conf': 'WireGuard (.conf)',
+      'catalog.json': 'Xray outbound (.json)', 'catalog.exportSelected': '↓ Export selected',
+      'catalog.exportAll': '↓ All filtered', 'catalog.selectAll': 'Select all filtered servers',
+      'table.location': 'LOCATION', 'table.endpoint': 'ENDPOINT', 'table.type': 'TYPE', 'table.load': 'LOAD',
+      'table.actions': 'ACTIONS', 'table.select': 'Select {location}', 'table.view': 'View',
+      'table.empty': 'No matching locations. Refresh or change the filters.',
+      'selection.count': '{count} selected across all filters', 'selection.protocol': 'UDP / 51820 · IPv4 tunnel',
+      'footer.notice': 'SurfPanel is independent and is not affiliated with Surfshark. Exported files contain private keys.',
+      'preview.heading': 'Configuration preview', 'preview.close': 'Close', 'preview.copy': 'Copy configuration',
+      'preview.copied': 'Copied', 'status.loading': 'Fetching the public server catalog…',
+      'status.loaded': '{count} public clusters · Updated {updated}', 'status.partial': 'Some catalog sources could not be refreshed.',
+      'status.providerError': 'The public catalog is unavailable (HTTP {code}). Try refreshing shortly.',
+      'status.invalidKey': 'Enter a valid WireGuard private key and a label.',
+      'status.keyAdded': 'Key added to this tab. Registration with Surfshark has not been verified.',
+      'status.keyRemoved': 'Key removed from this tab.', 'status.needKey': 'Add and select a registered WireGuard private key first.',
+      'status.exported': 'Export prepared for {count} cluster(s).', 'status.exportFailed': 'Export failed (HTTP {code}).',
+      'status.keyInvalid': 'The WireGuard private key is invalid.', 'status.unknownServer': 'A location has changed. Refresh the server list.',
+      'status.clipboard': 'Clipboard is unavailable. Select and copy the configuration manually.',
+      'status.expired': 'Your session expired. Please sign in again.', 'status.logoutFailed': 'Sign out failed. Please try again.',
+      'status.network': 'Could not reach the panel. Check your connection and try again.',
+    },
+    fa: {
+      'settings.language': 'زبان', 'theme.light': 'حالت روشن', 'theme.dark': 'حالت تیره',
+      'login.pageTitle': 'ورود به SurfPanel', 'dashboard.pageTitle': 'SurfPanel · داشبورد وایرگارد',
+      'login.instance': 'فضای اختصاصی شما', 'login.step': '۰۱ / ورود به پنل',
+      'login.welcome': 'خوش برگشتی', 'login.heading': 'وارد پنل خودت شو',
+      'login.intro': 'کلیدهایت را مدیریت کن و کانفیگ بعدی را بساز.',
+      'login.username': 'نام کاربری', 'login.password': 'رمز عبور', 'login.passwordPlaceholder': 'رمز عبور پنل',
+      'login.showPassword': 'نمایش رمز عبور', 'login.hidePassword': 'پنهان کردن رمز عبور',
+      'login.capsLock': 'کلید Caps Lock روشن است.', 'login.submit': 'ورود به پنل', 'login.loading': 'در حال ورود…',
+      'login.requiredUser': 'نام کاربری را وارد کن.', 'login.requiredPassword': 'رمز عبور را وارد کن.',
+      'login.invalid': 'نام کاربری یا رمز عبور درست نیست. دوباره بررسی کن.',
+      'login.limited': 'تعداد تلاش‌ها زیاد شده است. کمی صبر کن و دوباره وارد شو.',
+      'login.retry': 'تلاش دوباره پس از {seconds} ثانیه', 'login.failed': 'ورود انجام نشد. چند لحظه دیگر دوباره تلاش کن.',
+      'login.network': 'ارتباط با پنل برقرار نشد. اتصال را بررسی کن و دوباره تلاش کن.',
+      'login.note': 'نام کاربری و رمز همان اطلاعاتی است که در پایان نصب پنل نمایش داده شد.',
+      'login.noScript': 'برای ورود، JavaScript مرورگر را فعال کنید.',
+      'login.tagline': 'اتصال تو، در اختیار تو', 'login.heroOne': 'یک ورودی.',
+      'login.heroTwo': 'همهٔ مسیرها', 'login.heroIntro': 'کلیدهایت را مدیریت کن، مقصدت را انتخاب کن و کانفیگ بعدی را بساز.',
+      'login.heroFoot': 'از انتخاب مقصد تا خروجی کانفیگ', 'login.allInOne': 'همه‌چیز در یک پنل',
+      'login.frankfurt': 'فرانکفورت', 'login.amsterdam': 'آمستردام', 'login.endpoint': 'مقصد وایرگارد',
+      'login.footer': 'ابزار مستقل وایرگارد', 'login.adminOnly': 'دسترسی فقط برای مدیر پنل',
+      'nav.overview': 'نمای کلی', 'nav.accounts': 'کلیدهای حساب', 'nav.locations': 'موقعیت‌ها',
+      'nav.schema': 'راهنمای API', 'nav.logout': 'خروج از حساب', 'nav.hosted': 'میزبانی شخصی', 'nav.instance': 'نسخهٔ اختصاصی شما',
+      'dashboard.eyebrow': 'مرکز مدیریت / SURFSHARK', 'dashboard.heading': 'داشبورد وایرگارد',
+      'dashboard.intro': 'فهرست عمومی را ببین و با کلید ثبت‌شدهٔ خودت خروجی بگیر.',
+      'dashboard.refresh': 'به‌روزرسانی سرورها', 'stats.clusters': 'کلاسترهای عمومی', 'stats.endpoints': 'مقصدهای وایرگارد',
+      'stats.countries': 'کشورها', 'stats.source': 'در فهرست عمومی', 'stats.static': 'کلاسترهای استاتیک',
+      'stats.shared': 'موقعیت‌های IP ثابت اشتراکی', 'stats.selected': 'انتخاب‌شده', 'stats.ready': 'آمادهٔ دریافت خروجی',
+      'accounts.heading': 'کلیدهای وایرگارد',
+      'accounts.intro': 'کلید خصوصی‌ای را اضافه کن که قبلاً در Surfshark ثبت کرده‌ای. توکن API حساب لازم نیست.',
+      'accounts.session': 'فقط همین تب', 'accounts.label': 'نام کلید', 'accounts.labelPlaceholder': 'مثلاً حساب اصلی',
+      'accounts.privateKey': 'کلید خصوصی WireGuard', 'accounts.keyPlaceholder': 'کلید خصوصی Base64 با طول ۳۲ بایت',
+      'accounts.add': '+ افزودن کلید', 'accounts.active': 'کلید انتخاب‌شده', 'accounts.none': 'کلیدی انتخاب نشده',
+      'accounts.remove': 'حذف کلید',
+      'accounts.hint': 'کلیدها فقط در حافظهٔ همین تب می‌مانند. هنگام خروجی، کلید انتخاب‌شده به پنل خودت ارسال می‌شود.',
+      'catalog.heading': 'فهرست عمومی سرورها',
+      'catalog.intro': 'این موقعیت‌ها اطلاعات عمومی Surfshark هستند و قبل از افزودن کلید هم نمایش داده می‌شوند.',
+      'catalog.badge': 'فهرست عمومی',
+      'catalog.explanation': 'دیدن این فهرست به معنی اتصال حساب Surfshark یا تأیید اشتراک نیست. برای پیش‌نمایش و دریافت کانفیگ، کلید ثبت‌شدهٔ وایرگارد را اضافه کن.',
+      'catalog.noKey': 'برای خروجی، یک کلید اضافه کن', 'catalog.keySelected': 'کلید برای خروجی انتخاب شده',
+      'catalog.results': '{count} نتیجه', 'catalog.search': 'جست‌وجوی موقعیت‌ها…', 'catalog.searchLabel': 'جست‌وجوی موقعیت‌ها',
+      'catalog.typeLabel': 'نوع سرور', 'catalog.allTypes': 'همهٔ انواع', 'catalog.standard': 'معمولی',
+      'catalog.static': 'IP ثابت', 'catalog.formatLabel': 'نوع خروجی', 'catalog.conf': 'وایرگارد (.conf)',
+      'catalog.json': 'خروجی Xray (.json)', 'catalog.exportSelected': '↓ خروجی انتخاب‌شده‌ها',
+      'catalog.exportAll': '↓ همهٔ نتایج فیلتر', 'catalog.selectAll': 'انتخاب همهٔ سرورهای فیلترشده',
+      'table.location': 'موقعیت', 'table.endpoint': 'آدرس سرور', 'table.type': 'نوع', 'table.load': 'بار سرور',
+      'table.actions': 'عملیات', 'table.select': 'انتخاب {location}', 'table.view': 'پیش‌نمایش',
+      'table.empty': 'موقعیتی پیدا نشد. فیلتر را تغییر بده یا فهرست را به‌روز کن.',
+      'selection.count': '{count} سرور در همهٔ فیلترها انتخاب شده', 'selection.protocol': 'UDP / 51820 · تونل IPv4',
+      'footer.notice': 'SurfPanel ابزاری مستقل است و وابسته به Surfshark نیست. فایل‌های خروجی حاوی کلید خصوصی هستند.',
+      'preview.heading': 'پیش‌نمایش کانفیگ', 'preview.close': 'بستن', 'preview.copy': 'کپی کانفیگ',
+      'preview.copied': 'کپی شد', 'status.loading': 'در حال دریافت فهرست عمومی سرورها…',
+      'status.loaded': '{count} کلاستر عمومی · به‌روزرسانی {updated}', 'status.partial': 'به‌روزرسانی بخشی از منابع فهرست انجام نشد.',
+      'status.providerError': 'فهرست عمومی در دسترس نیست (HTTP {code}). کمی بعد دوباره به‌روز کن.',
+      'status.invalidKey': 'یک کلید خصوصی معتبر وایرگارد و نام آن را وارد کن.',
+      'status.keyAdded': 'کلید به این تب اضافه شد. ثبت آن در Surfshark هنوز تأیید نشده است.',
+      'status.keyRemoved': 'کلید از این تب حذف شد.', 'status.needKey': 'ابتدا یک کلید خصوصی ثبت‌شدهٔ وایرگارد اضافه و انتخاب کن.',
+      'status.exported': 'خروجی برای {count} کلاستر آماده شد.', 'status.exportFailed': 'ساخت خروجی انجام نشد (HTTP {code}).',
+      'status.keyInvalid': 'کلید خصوصی وایرگارد معتبر نیست.', 'status.unknownServer': 'یکی از موقعیت‌ها تغییر کرده است. فهرست سرورها را به‌روز کن.',
+      'status.clipboard': 'کپی خودکار در دسترس نیست. متن کانفیگ را انتخاب و دستی کپی کن.',
+      'status.expired': 'نشست تو منقضی شده است. دوباره وارد شو.', 'status.logoutFailed': 'خروج از حساب انجام نشد. دوباره تلاش کن.',
+      'status.network': 'ارتباط با پنل برقرار نشد. اتصال را بررسی کن و دوباره تلاش کن.',
+    },
+  };
+  function stored(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
+  let language = stored('surfpanel.language', 'fa');
+  let theme = stored('surfpanel.theme', 'dark');
+  if (!['fa', 'en'].includes(language)) language = 'fa';
+  if (!['light', 'dark'].includes(theme)) theme = 'dark';
+  function t(key, values = {}) {
+    const value = messages[language][key] ?? messages.en[key] ?? key;
+    return value.replace(/\{(\w+)\}/g, (match, name) => values[name] ?? match);
+  }
+  function number(value) { return new Intl.NumberFormat(language === 'fa' ? 'fa-IR' : 'en-US').format(value); }
+  function save(key, value) { try { localStorage.setItem(key, value); } catch { /* Preferences remain usable without storage. */ } }
+  function apply() {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';
+    document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    for (const [attribute, data] of [['placeholder', 'i18nPlaceholder'], ['aria-label', 'i18nAria'], ['title', 'i18nTitle']]) {
+      document.querySelectorAll(`[data-${data.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}]`).forEach(el => { el.setAttribute(attribute, t(el.dataset[data])); });
+    }
+    document.querySelectorAll('[data-language-select]').forEach(el => { el.value = language; });
+    document.querySelectorAll('[data-theme-toggle]').forEach(el => {
+      const label = t(theme === 'dark' ? 'theme.light' : 'theme.dark');
+      el.setAttribute('aria-label', label);
+      el.title = label;
+      const text = el.querySelector('[data-theme-label]');
+      if (text) text.textContent = label;
+    });
+    if (document.body?.dataset.page) document.title = t(document.body.dataset.page + '.pageTitle');
+    document.dispatchEvent(new CustomEvent('surfpanel:preferences', {detail: {language, theme}}));
+  }
+  window.SurfUI = {t, number, get language() { return language; }, get theme() { return theme; }};
+  // Runs before styles load to avoid a flash of the wrong theme or direction.
+  document.documentElement.lang = language;
+  document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';
+  document.documentElement.dataset.theme = theme;
+  document.addEventListener('DOMContentLoaded', apply);
+  document.addEventListener('change', event => {
+    if (event.target.matches('[data-language-select]') && ['fa', 'en'].includes(event.target.value)) {
+      language = event.target.value; save('surfpanel.language', language); apply();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (event.target.closest('[data-theme-toggle]')) {
+      theme = theme === 'dark' ? 'light' : 'dark'; save('surfpanel.theme', theme); apply();
+    }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === 'surfpanel.language' && ['fa', 'en'].includes(event.newValue)) { language = event.newValue; apply(); }
+    if (event.key === 'surfpanel.theme' && ['light', 'dark'].includes(event.newValue)) { theme = event.newValue; apply(); }
+  });
+})();
