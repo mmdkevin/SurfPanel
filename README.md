@@ -2,31 +2,51 @@
 
 A self-hosted, independent FastAPI dashboard. No Surfshark email, password or API token required. Use a WireGuard private key whose public key is already registered in your active Surfshark subscription.
 
-## نصب روی Ubuntu 22.04 / 24.04
+## نصب خودکار روی Ubuntu 22.04 / 24.04 LTS
 
-Docker Engine و Docker Compose v2، python3 و unzip لازم هستند. راهنمای نصب Docker: https://docs.docker.com/engine/install/ubuntu/
-
-فایل ZIP را به VPS منتقل کنید و اجرا کنید:
+روی یک VPS با systemd اجرا کنید. دستور زیر ابتدا ابزار دانلود را نصب می‌کند، سپس اسکریپت نصب را از GitHub می‌گیرد و اجرا می‌کند. قبل از اجرای کد با دسترسی root، سورس Repository را بررسی کنید.
 
 ```bash
-unzip SurfPanel.zip
-cd SurfPanel
-bash install.sh
+sudo bash -c 'set -e; apt-get update; apt-get install -y curl ca-certificates; d=$(mktemp -d); trap "rm -rf -- $d" EXIT; curl -fsSL https://raw.githubusercontent.com/mmdkevin/SurfPanel/main/install.sh -o "$d/install.sh"; bash "$d/install.sh" "$@"' _
 ```
 
-اگر کاربر اجازه Docker ندارد از `sudo bash install.sh` استفاده کنید. اسکریپت پسورد تصادفی تولید می‌کند و آن را در `.env` با مجوز 600 نگه می‌دارد. تنظیمات:
+اسکریپت Git، Python، Docker Engine، Compose v2 و ابزارهای لازم را نصب و پروژه را در `/opt/SurfPanel` کلون می‌کند. Docker موجود را حذف نمی‌کند؛ اگر تعارض بسته یا پورت وجود داشته باشد خطا می‌دهد. رمز تصادفی در `.env` با مجوز 600 ذخیره می‌شود؛ اجرای مجدد رمز قبلی را حفظ می‌کند. پورت آزاد در بازه 8080 تا 8180 برای نصب جدید انتخاب می‌شود و کانتینر بعد از ری‌استارت سرور دوباره اجرا می‌شود. بررسی سلامت HTTP داخلی انجام می‌شود؛ اتصال واقعی VPN را تأیید نمی‌کند.
+
+### ورود امن بدون دامنه (پیش‌فرض)
 
 ```bash
-cat .env
+sudo cat /opt/SurfPanel/.env
 ```
 
-نام کاربری پیش‌فرض admin است. پسورد را با کسی به اشتراک نگذارید. پورت پیش‌فرض 8080 است و فقط روی 127.0.0.1 سرور گوش می‌دهد؛ برای دسترسی از ویندوز PowerShell باز کنید و با جایگزینی آدرس و کاربر سرور اجرا کنید:
+نام کاربری `admin` و رمز تولیدشده را خصوصی نگه دارید. پورت نمایش داده‌شده در نصب را در دستور زیر جایگزین کنید و در PowerShell ویندوز اجرا کنید:
 
 ```powershell
 ssh -N -L 8080:127.0.0.1:8080 root@YOUR_SERVER_IP
 ```
 
-پنجره SSH را باز نگه دارید. در مرورگر کامپیوتر خود `http://127.0.0.1:8080` را باز کنید. مرورگر با HTTP Basic نام کاربری و پسورد می‌خواهد. اگر پورت محلی 8080 اشغال است، عدد اول را مثلاً به 8081 تغییر دهید و همان پورت را در مرورگر باز کنید. برای انتشار عمومی، از reverse proxy با HTTPS معتبر و محدودسازی دسترسی استفاده کنید؛ به هیچ وجه HTTP Basic روی اینترنت بدون TLS منتشر نشود. نیازی به باز کردن پورت 8080 در فایروال نیست.
+در مرورگر `http://127.0.0.1:8080` را باز کنید. پنجره SSH باید باز بماند. نیازی به بازکردن پورت داخلی پنل در فایروال نیست.
+
+### دسترسی مستقیم با دامنه و HTTPS
+
+رکورد DNS دامنه را به VPS متصل کنید و مطمئن شوید TCP 80/443 آزاد و از اینترنت قابل دسترس هستند. به انتهای دستور نصب بالا (بعد از `_`) گزینه `--domain panel.example.com` را اضافه کنید، یا پس از نصب:
+
+```bash
+cd /opt/SurfPanel
+sudo bash install.sh --domain panel.example.com
+```
+
+Caddy گواهی TLS را خودکار درخواست می‌کند. اگر DNS، پورت‌ها یا صدور گواهی مشکل داشته باشد، پیام هشدار یا خطا نمایش داده می‌شود؛ نصب اجازه عبور از TLS نامعتبر را نمی‌دهد. در صورت وجود Nginx/Caddy دیگر از reverse proxy موجود به پورت محلی پنل استفاده کنید. اسکریپت قوانین فایروال را تغییر نمی‌دهد. توجه: Docker برای پورت‌های منتشرشده ممکن است قواعد UFW را دور بزند؛ در حالت دامنه، پورت‌های 80/443 عمداً منتشر می‌شوند.
+
+### نصب از سورس محلی و آپدیت
+
+اگر قبلاً Repository را در مسیر دیگری کلون کرده‌اید، از همان مسیر استفاده کنید تا نمونه دوم ساخته نشود.
+
+```bash
+cd /opt/SurfPanel
+sudo bash install.sh --update
+```
+
+برای آپدیت، تغییرات Git فقط با fast-forward دریافت می‌شوند و رمز قبلی حفظ می‌شود. برای نصب اولیه از ZIP یا checkout محلی، `sudo bash install.sh` را از داخل پروژه بزنید. گزینه `--port 8081` برای تغییر پورت داخلی و `--help` برای راهنماست. تغییرات سرویس HTTPS در `.env` حفظ می‌شوند. برای غیرفعال کردن انتشار HTTPS ابتدا `sudo docker compose stop caddy` و `sudo docker compose rm -f caddy` را اجرا کنید، سپس دو خط `PANEL_DOMAIN` و `COMPOSE_FILE` را از `.env` حذف کنید و دوباره اسکریپت را اجرا کنید.
 
 ## استفاده
 
@@ -56,7 +76,7 @@ For development without Docker (Python 3.11+): create a virtualenv, install `req
 - The app retrieves public cluster metadata from `https://api.surfshark.com/v4/server/clusters/generic` and `/static` using HTTPS without following redirects. These provider-operated endpoints are not a guaranteed public API contract. Each hostname is a cluster, not necessarily an individual physical server. Shared static clusters are not paid Dedicated IP. Hostnames are used for endpoints; no raw IP enumeration, DNS probing, or latency measurement. Public keys appear in generated configs.
 - Generates IPv4-only WireGuard routes. Does not connect a VPN or configure host routing/firewall/IPv6 leak protection. Test one config on your actual client before bulk use. Xray export is an outbound snippet and DNS/routing is configured separately in Xray.
 - Container runs non-root, read-only, with dropped capabilities; local bind by default. Basic authentication, no-store response headers and no third-party UI assets. Not a complete security audit. Top-level dependencies are pinned but transitive dependencies/base image are not digest-locked.
-- Local API/unit tests passed with mock catalog data. Docker build not run here (Docker unavailable); browser end-to-end navigation blocked by environment policy; live provider fetch blocked by DNS/network restrictions. No real VPN handshake tested.
+- Local API/unit tests passed with mock catalog data. Installer syntax, embedded Python, and YAML were checked locally; full installation on Ubuntu and Docker build not run here (Docker unavailable); browser end-to-end navigation blocked by environment policy; live provider fetch blocked by DNS/network restrictions. No real VPN handshake tested.
 
 ## References
 
