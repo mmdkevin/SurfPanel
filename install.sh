@@ -6,15 +6,19 @@ REPO=https://github.com/mmdkevin/SurfPanel.git
 DEST=/opt/SurfPanel
 DOMAIN=''
 REQUEST_PORT=''
+REQUEST_BIND=''
+SERVER_IP=''
 UPDATE=0
 log(){ printf '\n[SurfPanel] %s\n' "$*"; }
 die(){ printf '\n[SurfPanel] ERROR: %s\n' "$*" >&2; exit 1; }
 trap 'printf "\n[SurfPanel] Failed at line %s. Review the preceding error.\n" "$LINENO" >&2' ERR
 usage(){ cat <<'HELP'
-Usage: sudo bash install.sh [--domain panel.example.com] [--port 8080] [--update]
-Default: local-only HTTP, accessed securely through SSH forwarding.
+Usage: sudo bash install.sh [--domain panel.example.com] [--port 8080] [--server-ip IP] [--local|--public] [--update]
+Default: direct HTTP access at the server IP; credentials are displayed at the end.
 --domain: add public HTTPS via Caddy (DNS and TCP 80/443 must already be ready).
---port: local backend port, chosen automatically on new installs if omitted.
+--port: panel port, chosen automatically on new installs if omitted.
+--server-ip: IPv4 address to display if automatic detection is unavailable.
+--local: restrict HTTP to SSH forwarding; --public restores direct IP access.
 --update: fetch and fast-forward the Git checkout before rebuilding.
 HELP
 }
@@ -22,6 +26,9 @@ while (($#)); do
   case "$1" in
     --domain) [[ $# -ge 2 ]] || die 'Missing domain'; DOMAIN=$2; shift 2;;
     --port) [[ $# -ge 2 ]] || die 'Missing port'; REQUEST_PORT=$2; shift 2;;
+    --server-ip) [[ $# -ge 2 ]] || die 'Missing server IP'; SERVER_IP=$2; shift 2;;
+    --local) REQUEST_BIND=127.0.0.1; shift;;
+    --public) REQUEST_BIND=0.0.0.0; shift;;
     --update) UPDATE=1; shift;;
     -h|--help) usage; exit 0;;
     *) die "Unknown argument: $1";;
@@ -72,7 +79,7 @@ elif ! docker compose version >/dev/null 2>&1; then
 fi
 # Force operations to the local system daemon, never a remote Docker context.
 export DOCKER_HOST=unix:///var/run/docker.sock
-unset DOCKER_CONTEXT COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES PANEL_PORT PANEL_DOMAIN PANEL_USER PANEL_PASSWORD
+unset DOCKER_CONTEXT COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES PANEL_BIND PANEL_PORT PANEL_DOMAIN PANEL_USER PANEL_PASSWORD
 systemctl enable --now docker.service
 docker info >/dev/null || die 'Local Docker daemon is unavailable.'
 docker compose version >/dev/null || die 'Docker Compose v2 is unavailable.'
@@ -96,9 +103,19 @@ if (( UPDATE )); then
   git -c safe.directory="$DEST" pull --ff-only origin main
 fi
 [[ -f compose.https.yaml ]] || die 'Updated compose.https.yaml is missing. Upload all update files to GitHub first.'
+[[ -f install_summary.py ]] || die 'Updated install_summary.py is missing. Upload all update files to GitHub first.'
+# Validate an explicit display address before changing settings or starting containers.
+python3 - "$SERVER_IP" <<'PY'
+import ipaddress, sys
+if sys.argv[1]:
+    try:
+        address=ipaddress.IPv4Address(sys.argv[1])
+        if address.is_loopback or address.is_unspecified or address.is_multicast: raise ValueError()
+    except ValueError: raise SystemExit('--server-ip must be a reachable server IPv4 address')
+PY
 # Read/write .env without evaluating it as shell code; preserve existing credentials.
 log 'Preparing credentials and checking ports...'
-python3 - "$REQUEST_PORT" "$DOMAIN" <<'PY'
+python3 - "$REQUEST_PORT" "$DOMAIN" "$REQUEST_BIND" <<'PY'
 import os, pathlib, re, secrets, socket, sys, tempfile
 p=pathlib.Path('.env')
 if p.is_symlink(): raise SystemExit('Refusing symlink .env')
@@ -109,7 +126,7 @@ if p.exists():
         if '=' not in line: raise SystemExit('Invalid .env; expected KEY=value')
         k,v=line.split('=',1)
         if k in old: raise SystemExit('Duplicate .env key: '+k)
-        if k not in {'PANEL_USER','PANEL_PASSWORD','PANEL_PORT','PANEL_DOMAIN','COMPOSE_FILE'}: raise SystemExit('Unknown .env key: '+k)
+        if k not in {'PANEL_USER','PANEL_PASSWORD','PANEL_PORT','PANEL_BIND','PANEL_DOMAIN','COMPOSE_FILE'}: raise SystemExit('Unknown .env key: '+k)
         old[k]=v
 user=old.get('PANEL_USER','admin')
 password=old.get('PANEL_PASSWORD',secrets.token_hex(24))
@@ -117,10 +134,16 @@ if not re.fullmatch(r'[A-Za-z0-9_.@-]{1,64}',user) or not re.fullmatch(r'[A-Za-z
     raise SystemExit('Existing credentials contain unsupported characters or are too short; edit .env securely first.')
 oldport=old.get('PANEL_PORT','')
 if oldport and (not oldport.isdigit() or not 1024<=int(oldport)<=65535): raise SystemExit('Invalid existing PANEL_PORT')
-requested, domain=sys.argv[1:]
+requested, domain, requested_bind=sys.argv[1:]
+domain=domain or old.get('PANEL_DOMAIN','')
+if domain and (len(domain)>253 or not re.fullmatch(r'(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?',domain)):
+    raise SystemExit('Invalid existing PANEL_DOMAIN')
+bind=requested_bind or old.get('PANEL_BIND','0.0.0.0')
+if bind not in {'0.0.0.0','127.0.0.1'}: raise SystemExit('Invalid existing PANEL_BIND')
+if domain: bind='127.0.0.1'
 def free(port):
     with socket.socket() as s:
-        try: s.bind(('127.0.0.1',port)); return True
+        try: s.bind((bind,port)); return True
         except OSError: return False
 if requested:
     port=int(requested)
@@ -129,10 +152,7 @@ elif oldport: port=int(oldport)
 else:
     port=next((n for n in range(8080,8181) if free(n)),None)
     if port is None: raise SystemExit('No free local port 8080-8180; specify --port')
-domain=domain or old.get('PANEL_DOMAIN','')
-if domain and (len(domain)>253 or not re.fullmatch(r'(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?',domain)):
-    raise SystemExit('Invalid existing PANEL_DOMAIN')
-values={'PANEL_USER':user,'PANEL_PASSWORD':password,'PANEL_PORT':str(port)}
+values={'PANEL_USER':user,'PANEL_PASSWORD':password,'PANEL_PORT':str(port),'PANEL_BIND':bind}
 if domain: values.update(PANEL_DOMAIN=domain,COMPOSE_FILE='compose.yaml:compose.https.yaml')
 with tempfile.NamedTemporaryFile(mode='w',dir='.',prefix='.env.',delete=False) as f:
     tmp=f.name
@@ -181,14 +201,8 @@ then
   docker compose logs --no-color --tail=80 surfpanel || true
   die "Panel did not become ready. Review the logs above. Installation directory: $DEST"
 fi
-port=$(sed -n 's/^PANEL_PORT=//p' .env)
 active_domain=$(sed -n 's/^PANEL_DOMAIN=//p' .env)
 log 'Panel is running and local login check passed.'
-printf 'Install directory: %s\n' "$DEST"
-printf 'Username: %s\n' "$(sed -n 's/^PANEL_USER=//p' .env)"
-printf 'Password: stored in %s/.env (sudo cat %q to view privately)\n' "$DEST" "$DEST/.env"
-printf 'SSH tunnel (run on your PC): ssh -N -L %s:127.0.0.1:%s USER@SERVER_IP\n' "$port" "$port"
-printf 'Local browser URL: http://127.0.0.1:%s\n' "$port"
 if [[ -n $active_domain ]]; then
   log 'Checking public HTTPS certificate locally (DNS and external reachability are separate checks)...'
   if curl --silent --show-error --max-time 5 --retry 6 --retry-all-errors --retry-delay 5 --resolve "$active_domain:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$active_domain/" 2>/dev/null | grep -qx 401; then
@@ -197,4 +211,4 @@ if [[ -n $active_domain ]]; then
     printf 'WARNING: HTTPS is not verified yet. Check DNS, ports 80/443, and docker compose logs caddy. Use SSH meanwhile.\n' >&2
   fi
 fi
-printf 'Management: cd %q && sudo docker compose ps\n' "$DEST"
+python3 install_summary.py "$SERVER_IP"
