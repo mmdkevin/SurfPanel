@@ -27,7 +27,7 @@ services:
         - |
           import base64, os, urllib.request
           credentials = os.environ.get("PANEL_USER", "admin") + ":" + os.environ["PANEL_PASSWORD"]
-          request = urllib.request.Request("http://127.0.0.1:8000/", headers={"Authorization": "Basic " + base64.b64encode(credentials.encode()).decode()})
+          request = urllib.request.Request("http://127.0.0.1:8000/api/health", headers={"Authorization": "Basic " + base64.b64encode(credentials.encode()).decode()})
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs): return None
           opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())

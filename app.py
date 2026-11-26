@@ -1,10 +1,10 @@
-import base64, binascii, hashlib, hmac, io, json, os, re, socket, threading, time, zipfile
+import base64, binascii, hashlib, hmac, io, json, os, re, secrets, socket, threading, time, zipfile
+from collections import OrderedDict
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 from fastapi import FastAPI, Depends, HTTPException, Request as Incoming
-from fastapi.responses import FileResponse, JSONResponse, Response
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, SecretStr
 
@@ -17,13 +17,50 @@ API = 'https://api.surfshark.com/v4/server/clusters/'
 ADDRESS = '10.14.0.2/16'
 DNS = ['162.252.172.57', '149.154.159.92']
 app = FastAPI(title='SurfPanel', version='1.0.0', docs_url=None, redoc_url=None, openapi_url=None)
-security = HTTPBasic()
+SESSION_COOKIE = 'surfpanel_session'
+SESSION_TTL = 8 * 60 * 60
+SESSIONS = OrderedDict()
+LOGIN_FAILURES = OrderedDict()
+AUTH_LOCK = threading.Lock()
 
-def authenticate(c: HTTPBasicCredentials = Depends(security)):
-    u = hmac.compare_digest(c.username.encode(), USER.encode())
-    p = hmac.compare_digest(c.password.encode(), PASSWORD.encode())
-    if not (u and p):
-        raise HTTPException(401, 'Invalid login', headers={'WWW-Authenticate': 'Basic realm="SurfPanel"'})
+
+def valid_login(username, password):
+    u = hmac.compare_digest(username.encode(), USER.encode())
+    p = hmac.compare_digest(password.encode(), PASSWORD.encode())
+    return u and p
+
+
+def session_digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def has_session(request):
+    token = request.cookies.get(SESSION_COOKIE, '')
+    if not token or len(token) > 128:
+        return False
+    digest = session_digest(token)
+    with AUTH_LOCK:
+        expires = SESSIONS.get(digest, 0)
+        if expires <= time.monotonic():
+            SESSIONS.pop(digest, None)
+            return False
+    return True
+
+
+def authenticate(request: Incoming):
+    if has_session(request):
+        return
+    # Keep explicit Basic authentication for scripts and health checks. Never
+    # send WWW-Authenticate, which would open the browser's native login popup.
+    authorization = request.headers.get('authorization', '')
+    if authorization.lower().startswith('basic ') and len(authorization) < 2048:
+        try:
+            username, password = base64.b64decode(authorization[6:], validate=True).decode().split(':', 1)
+            if valid_login(username, password):
+                return
+        except (ValueError, UnicodeError, binascii.Error):
+            pass
+    raise HTTPException(401, 'Please sign in to SurfPanel')
 
 def csrf(request: Incoming):
     if request.headers.get('X-SurfPanel') != '1':
@@ -39,7 +76,7 @@ async def headers(request, call_next):
         if n < 0 or n > 131072:
             return JSONResponse({'detail':'Request length missing or too large'}, status_code=413)
     response = await call_next(request)
-    response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+    response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
     return response
 
 @app.exception_handler(RequestValidationError)
@@ -114,6 +151,62 @@ class Export(BaseModel):
     format: str = 'conf'
 
 
+class Login(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: SecretStr
+
+
+@app.post('/auth/login', dependencies=[Depends(csrf)], include_in_schema=False)
+def login(body: Login, request: Incoming):
+    client = request.client.host if request.client else 'unknown'
+    now = time.monotonic()
+    with AUTH_LOCK:
+        count, until = LOGIN_FAILURES.get(client, (0, now + 60))
+        if until <= now:
+            count, until = 0, now + 60
+        if count >= 5:
+            raise HTTPException(429, 'Too many login attempts', headers={'Retry-After': str(max(1, int(until - now) + 1))})
+        if not valid_login(body.username.strip(), body.password.get_secret_value()):
+            LOGIN_FAILURES[client] = (count + 1, until)
+            LOGIN_FAILURES.move_to_end(client)
+            while len(LOGIN_FAILURES) > 1024:
+                LOGIN_FAILURES.popitem(last=False)
+            raise HTTPException(401, 'Invalid username or password')
+        LOGIN_FAILURES.pop(client, None)
+        # Replace an existing session on sign-in; never accept a client-chosen ID.
+        previous = request.cookies.get(SESSION_COOKIE, '')
+        if previous and len(previous) <= 128:
+            SESSIONS.pop(session_digest(previous), None)
+        for digest, expires in list(SESSIONS.items()):
+            if expires <= now:
+                SESSIONS.pop(digest, None)
+        token = secrets.token_urlsafe(32)
+        SESSIONS[session_digest(token)] = now + SESSION_TTL
+        while len(SESSIONS) > 128:
+            SESSIONS.popitem(last=False)
+    response = JSONResponse({'ok': True})
+    response.set_cookie(
+        SESSION_COOKIE, token, max_age=SESSION_TTL, httponly=True,
+        secure=bool(os.getenv('PANEL_DOMAIN')) or request.url.scheme == 'https',
+        samesite='strict', path='/',
+    )
+    return response
+
+
+@app.post('/auth/logout', dependencies=[Depends(csrf)], include_in_schema=False)
+def logout(request: Incoming):
+    token = request.cookies.get(SESSION_COOKIE, '')
+    if token and len(token) <= 128:
+        with AUTH_LOCK:
+            SESSIONS.pop(session_digest(token), None)
+    response = JSONResponse({'ok': True})
+    response.delete_cookie(
+        SESSION_COOKIE, path='/', httponly=True, samesite='strict',
+        secure=bool(os.getenv('PANEL_DOMAIN')) or request.url.scheme == 'https',
+    )
+    return response
+
+
 def make_conf(s, key):
     return f'[Interface]\nPrivateKey = {key}\nAddress = {ADDRESS}\nDNS = {", ".join(DNS)}\n\n[Peer]\nPublicKey = {s["public_key"]}\nAllowedIPs = 0.0.0.0/0\nEndpoint = {s["host"]}:51820\nPersistentKeepalive = 25\n'
 
@@ -124,13 +217,34 @@ def filename(s,fmt):
     name = re.sub(r'[^a-z0-9-]','-',s['host'].split('.')[0])[:80]
     return f'{name}-{s["type"]}-{s["id"][:8]}.{fmt}'
 
-@app.get('/', dependencies=[Depends(authenticate)], include_in_schema=False)
-def home(): return FileResponse(ROOT/'static/index.html')
+@app.get('/', include_in_schema=False)
+def home(request: Incoming):
+    if not has_session(request):
+        return RedirectResponse('/login', status_code=303)
+    return FileResponse(ROOT/'static/index.html')
 
-@app.get('/assets/{name}', dependencies=[Depends(authenticate)], include_in_schema=False)
-def asset(name:str):
-    if name not in ('app.js','style.css'): raise HTTPException(404)
+
+@app.get('/login', include_in_schema=False)
+def login_page(request: Incoming):
+    if has_session(request):
+        return RedirectResponse('/', status_code=303)
+    return FileResponse(ROOT/'static/login.html')
+
+@app.get('/assets/{name}', include_in_schema=False)
+def asset(name: str, request: Incoming):
+    if name not in ('app.js', 'style.css', 'login.js', 'login.css'): raise HTTPException(404)
+    if name in ('app.js', 'style.css'):
+        authenticate(request)
     return FileResponse(ROOT/'static'/name)
+
+
+@app.get('/api/health', dependencies=[Depends(authenticate)], include_in_schema=False)
+def health():
+    # Check UI files as the container user, not just the authentication layer.
+    for name in ('index.html', 'app.js', 'style.css', 'login.html', 'login.css', 'login.js'):
+        with (ROOT/'static'/name).open('rb') as asset_file:
+            asset_file.read(1)
+    return {'app': 'SurfPanel', 'status': 'ok'}
 
 @app.get('/api/servers', dependencies=[Depends(authenticate)])
 def servers(refresh:bool=False): return catalog(refresh)

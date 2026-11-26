@@ -175,7 +175,7 @@ log 'Checking actual authenticated HTTP response...'
 if ! python3 - <<'PY'
 import base64, pathlib, time, urllib.error, urllib.request
 v=dict(l.split('=',1) for l in pathlib.Path('.env').read_text().splitlines())
-url='http://127.0.0.1:'+v['PANEL_PORT']+'/'
+url='http://127.0.0.1:'+v['PANEL_PORT']+'/api/health'
 req=urllib.request.Request(url,headers={'Authorization':'Basic '+base64.b64encode((v['PANEL_USER']+':'+v['PANEL_PASSWORD']).encode()).decode()})
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs): return None
@@ -205,7 +205,7 @@ active_domain=$(sed -n 's/^PANEL_DOMAIN=//p' .env)
 log 'Panel is running and local login check passed.'
 if [[ -n $active_domain ]]; then
   log 'Checking public HTTPS certificate locally (DNS and external reachability are separate checks)...'
-  if curl --silent --show-error --max-time 5 --retry 6 --retry-all-errors --retry-delay 5 --resolve "$active_domain:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$active_domain/" 2>/dev/null | grep -qx 401; then
+  if curl --silent --show-error --max-time 5 --retry 6 --retry-all-errors --retry-delay 5 --resolve "$active_domain:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$active_domain/" 2>/dev/null | grep -qx 303; then
     printf 'HTTPS URL: https://%s (local TLS check passed)\n' "$active_domain"
   else
     printf 'WARNING: HTTPS is not verified yet. Check DNS, ports 80/443, and docker compose logs caddy. Use SSH meanwhile.\n' >&2
