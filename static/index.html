@@ -28,7 +28,12 @@
   </section>
   <section class="panel" id="accounts">
     <div class="sectionhead"><div><h2 data-i18n="accounts.heading">WireGuard keys</h2><p data-i18n="accounts.intro">Add a private key already registered with Surfshark. No account API token is needed.</p></div><span class="pill" data-i18n="accounts.session">This tab only</span></div>
-    <form id="accountForm" autocomplete="off"><label><span data-i18n="accounts.label">Key label</span><input id="accountName" placeholder="e.g. Main account" data-i18n-placeholder="accounts.labelPlaceholder" maxlength="60" required></label><label class="grow"><span data-i18n="accounts.privateKey">WireGuard private key</span><input id="privateKey" type="password" dir="ltr" placeholder="32-byte Base64 private key" data-i18n-placeholder="accounts.keyPlaceholder" autocomplete="new-password" required></label><button class="primary" type="submit" data-i18n="accounts.add">+ Add key</button></form>
+    <form id="accountForm" autocomplete="off" novalidate>
+      <label><span data-i18n="accounts.label">Key label (optional)</span><input id="accountName" placeholder="e.g. Main account" data-i18n-placeholder="accounts.labelPlaceholder" maxlength="60"></label>
+      <label class="grow"><span data-i18n="accounts.privateKey">WireGuard private key</span><input id="privateKey" type="password" dir="ltr" placeholder="Paste your private key" data-i18n-placeholder="accounts.keyPlaceholder" autocomplete="off" aria-describedby="keyFeedback" required></label>
+      <button class="primary" type="submit" data-i18n="accounts.add">+ Add key</button>
+    </form>
+    <p id="keyFeedback" class="key-feedback" role="status" aria-atomic="true"></p>
     <div class="accountbar"><label><span data-i18n="accounts.active">Selected key</span><select id="accountsSelect"><option value="" data-i18n="accounts.none">No key selected</option></select></label><button id="removeAccount" class="subtle" data-i18n="accounts.remove">Remove key</button><span class="hint" data-i18n="accounts.hint">Keys stay in this tab’s memory. Export sends the selected key to your own panel.</span></div>
   </section>
   <section class="panel" id="locations">

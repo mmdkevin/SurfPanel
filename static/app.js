@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id);
 const UI = window.SurfUI;
 let servers = [], selected = new Set(), accounts = new Map(), busy = false;
 let catalogMeta = null, copied = false;
+let keySequence = 0, keyNotice = null;
 let notice = {key: 'status.loading', values: {}, error: false};
 const countryCache = new Map();
 let englishRegions = null;
@@ -111,20 +112,88 @@ async function refresh(force = false) {
   finally { $('refresh').disabled = false; }
 }
 function refreshAccounts(active = '') {
-  const selector = $('accountsSelect'); selector.replaceChildren(new Option(UI.t('accounts.none'), ''));
-  for (const [id, account] of accounts) selector.add(new Option(account.name, id));
-  selector.value = active; updateSelection();
+  const selector = $('accountsSelect');
+  selector.replaceChildren();
+  for (const [id, account] of accounts) {
+    const name = account.name || UI.t('accounts.defaultName', {number: UI.number(Number(id))});
+    selector.add(new Option(name, id));
+  }
+  if (!accounts.size) selector.add(new Option(UI.t('accounts.none'), ''));
+  selector.value = accounts.has(active) ? active : selector.lastElementChild.value;
+  updateSelection();
 }
-$('accountForm').addEventListener('submit', event => {
-  event.preventDefault(); const key = $('privateKey').value.trim(), name = $('accountName').value.trim();
-  try {
-    if (!/^[A-Za-z0-9+/]{43}=$/.test(key) || atob(key).length !== 32 || !Array.from(atob(key)).some(c => c.charCodeAt(0)) || btoa(atob(key)) !== key || !name) throw Error();
-  } catch { status('status.invalidKey', {}, true); return; }
-  const id = String(Date.now()) + Math.random(); accounts.set(id, {name, key});
-  $('privateKey').value = ''; $('accountName').value = ''; refreshAccounts(id); status('status.keyAdded');
+
+function parsePrivateKey(input) {
+  const text = input.trim();
+  const assignment = /^PrivateKey\s*=\s*([^\s#]+)\s*(?:#.*)?$/i;
+  let key = assignment.exec(text)?.[1] || text;
+  if (/[\r\n]/.test(text)) {
+    let section = '';
+    const candidates = [];
+    for (const line of text.split(/\r\n?|\n/)) {
+      const setting = line.split('#', 1)[0].trim();
+      const header = /^\[([^\]]+)\]$/.exec(setting);
+      if (header) section = header[1].trim().toLowerCase();
+      if (section === 'interface' && /^PrivateKey\s*=/i.test(setting)) {
+        candidates.push(assignment.exec(setting)?.[1]);
+      }
+    }
+    if (candidates.length !== 1) return null;
+    key = candidates[0];
+  }
+  if (!key || !/^[A-Za-z0-9+/]{43}=$/.test(key)) return null;
+  const decoded = atob(key);
+  if (decoded.length !== 32 || !/[^\x00]/.test(decoded) || btoa(decoded) !== key) return null;
+  return key;
+}
+
+function paintKeyNotice() {
+  const message = $('keyFeedback');
+  message.textContent = keyNotice ? UI.t(keyNotice.key) : '';
+  message.classList.toggle('error', Boolean(keyNotice?.error));
+  if (keyNotice?.error) $('privateKey').setAttribute('aria-invalid', 'true');
+  else $('privateKey').removeAttribute('aria-invalid');
+}
+
+function showKeyNotice(key, error = false) {
+  keyNotice = key ? {key, error} : null;
+  paintKeyNotice();
+}
+
+$('privateKey').addEventListener('input', () => showKeyNotice(null));
+$('privateKey').addEventListener('paste', event => {
+  const text = event.clipboardData?.getData('text/plain');
+  if (!text) return;
+  const key = parsePrivateKey(text);
+  if (!key && !/[\r\n]|\bPrivateKey\s*=/i.test(text)) return;
+  event.preventDefault();
+  $('privateKey').value = key || '';
+  showKeyNotice(key ? null : 'accounts.invalidKey', !key);
 });
-$('accountsSelect').addEventListener('change', updateSelection);
-$('removeAccount').addEventListener('click', () => { accounts.delete($('accountsSelect').value); refreshAccounts(); status('status.keyRemoved'); });
+
+$('accountForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const input = $('privateKey'), key = parsePrivateKey(input.value);
+  if (!key) {
+    showKeyNotice(input.value.trim() ? 'accounts.invalidKey' : 'accounts.missingKey', true);
+    input.focus();
+    return;
+  }
+  const id = String(++keySequence);
+  accounts.set(id, {name: $('accountName').value.trim(), key});
+  event.currentTarget.reset();
+  refreshAccounts(id);
+  showKeyNotice('accounts.keyAdded');
+});
+$('accountsSelect').addEventListener('change', () => {
+  showKeyNotice(null);
+  updateSelection();
+});
+$('removeAccount').addEventListener('click', () => {
+  accounts.delete($('accountsSelect').value);
+  refreshAccounts();
+  showKeyNotice('accounts.keyRemoved');
+});
 $('search').addEventListener('input', render); $('type').addEventListener('change', render); $('format').addEventListener('change', render);
 $('selectAll').addEventListener('change', () => { for (const server of filtered()) { if ($('selectAll').checked) selected.add(server.id); else selected.delete(server.id); } render(); });
 $('refresh').addEventListener('click', () => refresh(true));
@@ -175,6 +244,7 @@ $('logout').addEventListener('click', async () => {
 });
 document.addEventListener('surfpanel:preferences', () => {
   const active = $('accountsSelect').value; refreshAccounts(active); updateStats(); render(); paintStatus();
+  paintKeyNotice();
   $('copyPreview').textContent = UI.t(copied ? 'preview.copied' : 'preview.copy');
 });
 window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
