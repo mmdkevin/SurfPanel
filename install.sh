@@ -321,8 +321,26 @@ finish_menu_action(){
   fi
 }
 
+menu_uses_screen(){
+  [[ -t 0 && -t 1 && ${TERM:-dumb} != dumb ]]
+}
+
+draw_menu(){
+  local message=$1
+  shift
+  if menu_uses_screen; then
+    printf '\033[2J\033[H'
+  else
+    printf '\n'
+  fi
+  printf '%s\n' "$@"
+  if [[ -n $message ]]; then
+    log "$message"
+  fi
+}
+
 run_menu_action(){
-  local action_status
+  local action_status ignored
   set +e
   (
     set -e
@@ -339,13 +357,17 @@ run_menu_action(){
   if (( action_status != 0 )); then
     log 'The operation failed. Check the message above.'
   fi
+  if menu_uses_screen; then
+    IFS= read -r -p $'\nPress Enter to return to the menu... ' ignored || exit 0
+  fi
 }
 
 login_menu(){
-  local choice
+  local choice message=''
   while true; do
-    printf '\nLogin details and settings\n'
-    printf '%s\n' '1) Show login details' '2) Change username' '3) Change password' '4) Change panel port' '0) Back'
+    draw_menu "$message" 'Login details and settings' \
+      '1) Show login details' '2) Change username' '3) Change password' '4) Change panel port' '0) Back'
+    message=''
     read -r -p 'Select an option: ' choice || return 0
     case "$choice" in
       1) run_menu_action show_panel_login;;
@@ -353,23 +375,24 @@ login_menu(){
       3) run_menu_action change_panel_setting password;;
       4) run_menu_action change_panel_setting port;;
       0) return 0;;
-      *) log 'Invalid option.';;
+      *) message='Invalid option.';;
     esac
   done
 }
 
 management_menu(){
-  local choice
+  local choice message=''
   while true; do
-    printf '\nSurfPanel\n'
-    printf '%s\n' '1) Install panel' '2) Login details and settings' '3) Uninstall panel' '0) Exit'
+    draw_menu "$message" 'SurfPanel' \
+      '1) Install panel' '2) Login details and settings' '3) Uninstall panel' '0) Exit'
+    message=''
     read -r -p 'Select an option: ' choice || return 0
     case "$choice" in
       1) run_menu_action install_panel;;
       2) login_menu;;
       3) run_menu_action uninstall_panel;;
       0) return 0;;
-      *) log 'Invalid option.';;
+      *) message='Invalid option.';;
     esac
   done
 }
