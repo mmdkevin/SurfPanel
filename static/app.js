@@ -6,6 +6,14 @@ let visibleServers = [], catalogChecks = [];
 const openCountries = new Set(), closedSearchCountries = new Set();
 let catalogMeta = null;
 let copyAttempt = 0, copyFeedback = '';
+let socksPassword = '', socksNotice = '', socksPreview = null;
+const socksErrors = {
+  SOCKS5_BIND_INVALID: 'socks.invalidBind',
+  SOCKS5_PORT_RANGE: 'socks.invalidPort',
+  SOCKS5_PASSWORD_INVALID: 'socks.invalidPassword',
+  SOCKS5_OPTIONS_REQUIRED: 'socks.invalidBind',
+  SOCKS5_PREVIEW_SINGLE: 'socks.singlePreview',
+};
 let keySequence = 0, keyNotice = null;
 let notice = {key: 'status.loading', values: {}, error: false};
 const countryCache = new Map();
@@ -103,6 +111,7 @@ function updateSelection() {
   $('selectionHint').textContent = UI.t('selection.count', {count: UI.number(selected.size)});
   $('downloadSelected').disabled = !active || !selected.size || busy;
   $('downloadAll').disabled = !active || !visibleServers.length || busy;
+  $('downloadSocksPreview').disabled = !active || busy;
   $('removeAccount').disabled = !active;
   document.querySelectorAll('[data-export-action]').forEach(button => { button.disabled = !active || busy; });
 }
@@ -134,8 +143,9 @@ function renderServer(tbody, server) {
   cell(row, type, 'type');
   cell(row, server.load == null ? '—' : UI.number(server.load) + (UI.language === 'fa' ? '٪' : '%'));
   const actions = cell(row, '');
+  const format = $('format').value;
   actions.append(exportButton(UI.t('table.view'), () => doExport([server.id], true)),
-    exportButton('↓ .' + $('format').value, () => doExport([server.id], false)));
+    exportButton('↓ .' + (format === 'socks5' ? 'zip' : format), () => doExport([server.id])));
 }
 function renderCountry(country, searching) {
   const details = document.createElement('details');
@@ -322,6 +332,7 @@ function saveRememberedKeys() {
 
 function clearSessionKeys() {
   accounts.clear();
+  socksPassword = '';
   $('rememberKeys').checked = false;
   deleteSavedKeys();
   $('privateKey').value = '';
@@ -391,27 +402,80 @@ $('search').addEventListener('input', () => {
   render();
 });
 $('type').addEventListener('change', render);
-$('format').addEventListener('change', render);
+$('format').addEventListener('change', () => {
+  displaySocksOptions();
+  render();
+});
 $('selectAll').addEventListener('change', () => selectEndpoints(visibleServers.map(server => server.id), $('selectAll').checked));
 $('refresh').addEventListener('click', () => refresh(true));
-async function doExport(ids, preview = false) {
+
+function paintSocksNotice() {
+  $('socksFeedback').textContent = socksNotice ? UI.t(socksNotice) : '';
+  for (const [id, key] of [['socksBind', 'socks.invalidBind'], ['socksPort', 'socks.invalidPort']]) {
+    if (socksNotice === key) $(id).setAttribute('aria-invalid', 'true');
+    else $(id).removeAttribute('aria-invalid');
+  }
+}
+
+function displaySocksOptions() {
+  $('socksOptions').hidden = $('format').value !== 'socks5';
+  socksNotice = '';
+  paintSocksNotice();
+}
+
+for (const id of ['socksBind', 'socksPort']) {
+  $(id).addEventListener('input', () => {
+    socksNotice = '';
+    paintSocksNotice();
+  });
+}
+
+function socksOptions(ids, preview) {
+  const bind = $('socksBind').value.trim();
+  if (!bind) throw problem('socks.invalidBind');
+  const port = Number($('socksPort').value);
+  if (!Number.isInteger(port) || port < 1024 || port + ids.length - 1 > 65535) {
+    throw problem('socks.invalidPort');
+  }
+  if (!socksPassword) {
+    const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    socksPassword = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+  return {bind, port, password: socksPassword, preview};
+}
+
+async function doExport(ids, preview = false, socksOverride = null) {
   if (busy) return;
   const account = accounts.get($('accountsSelect').value);
   if (!account) { status('status.needKey', {}, true); return; }
   if (!ids.length) return;
+  const format = socksOverride ? 'socks5' : $('format').value;
   busy = true; updateSelection();
   try {
+    const body = {private_key: account.key, ids, format};
+    if (format === 'socks5') {
+      socksNotice = '';
+      paintSocksNotice();
+      body.socks = socksOverride || socksOptions(ids, preview);
+    }
     const response = await apiFetch('/api/export', {
       method: 'POST', headers: {'Content-Type': 'application/json', 'X-SurfPanel': '1'},
-      body: JSON.stringify({private_key: account.key, ids, format: $('format').value}),
+      body: JSON.stringify(body),
     });
     if (!response.ok) {
-      if (response.status === 400) throw problem('status.keyInvalid');
+      if (response.status === 400) {
+        if (format === 'socks5') {
+          const {detail} = await response.json();
+          if (Object.hasOwn(socksErrors, detail)) throw problem(socksErrors[detail]);
+        }
+        throw problem('status.keyInvalid');
+      }
       if (response.status === 404) throw problem('status.unknownServer');
       throw problem('status.exportFailed', {code: response.status});
     }
     if (preview) {
-      setPreviewText(await response.text());
+      const deployment = format === 'socks5' ? {ids, options: {...body.socks, preview: false}} : null;
+      setPreviewText(await response.text(), deployment);
       $('preview').showModal();
     }
     else {
@@ -419,12 +483,26 @@ async function doExport(ids, preview = false) {
       link.href = url; link.download = /filename="([^"]+)"/.exec(response.headers.get('Content-Disposition') || '')?.[1] || 'surfpanel-download';
       document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
-    status('status.exported', {count: ids.length});
-  } catch (error) { showError(error); }
+    if (!preview || format !== 'socks5') {
+      status(format === 'socks5' ? 'socks.exported' : 'status.exported', {count: ids.length});
+    }
+  } catch (error) {
+    if (error.uiKey?.startsWith('socks.')) {
+      socksNotice = error.uiKey;
+      paintSocksNotice();
+      if (socksNotice === 'socks.invalidBind') $('socksBind').focus();
+      if (socksNotice === 'socks.invalidPort') $('socksPort').focus();
+    } else {
+      showError(error);
+    }
+  }
   finally { busy = false; updateSelection(); }
 }
 $('downloadSelected').addEventListener('click', () => doExport([...selected]));
 $('downloadAll').addEventListener('click', () => doExport(visibleServers.map(server => server.id)));
+$('downloadSocksPreview').addEventListener('click', () => {
+  if (socksPreview) doExport(socksPreview.ids, false, socksPreview.options);
+});
 $('closePreview').addEventListener('click', () => $('preview').close());
 $('preview').addEventListener('close', () => {
   if (!$('preview').open) setPreviewText('');
@@ -432,18 +510,29 @@ $('preview').addEventListener('close', () => {
 
 function paintCopyFeedback() {
   const message = $('previewCopyStatus');
-  message.textContent = copyFeedback ? UI.t(copyFeedback) : '';
+  const key = copyFeedback === 'preview.copied' && socksPreview ? 'socks.copied' : copyFeedback;
+  message.textContent = key ? UI.t(key) : '';
   message.classList.toggle('manual-copy', copyFeedback === 'preview.manualCopy');
 }
 
-function setPreviewText(text) {
+function paintPreviewMode() {
+  $('previewTitle').textContent = UI.t(socksPreview ? 'socks.previewTitle' : 'preview.heading');
+  $('previewText').setAttribute('aria-label', UI.t(socksPreview ? 'socks.address' : 'preview.text'));
+  $('copyPreview').textContent = UI.t(socksPreview ? 'socks.copy' : 'preview.copy');
+  $('socksPreviewHelp').hidden = !socksPreview;
+  $('downloadSocksPreview').hidden = !socksPreview;
+}
+
+function setPreviewText(text, deployment = null) {
+  socksPreview = deployment;
   const field = $('previewText');
   field.value = text;
-  field.rows = Math.min(24, Math.max(8, text.split('\n').length));
+  field.rows = socksPreview ? 3 : Math.min(24, Math.max(8, text.split('\n').length));
   field.setSelectionRange(0, 0);
   field.scrollTop = 0;
   copyAttempt++;
   copyFeedback = '';
+  paintPreviewMode();
   paintCopyFeedback();
 }
 
@@ -495,10 +584,13 @@ $('logout').addEventListener('click', async () => {
 document.addEventListener('surfpanel:preferences', () => {
   const active = $('accountsSelect').value; refreshAccounts(active); updateStats(); render(); paintStatus();
   paintKeyNotice();
+  paintSocksNotice();
+  paintPreviewMode();
   paintCopyFeedback();
 });
 window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
 refreshAccounts(restoreSavedKeys());
 saveRememberedKeys();
+displaySocksOptions();
 render();
 refresh();

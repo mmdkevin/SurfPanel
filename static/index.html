@@ -41,7 +41,26 @@
   </section>
   <section class="panel" id="locations">
     <div class="sectionhead"><h2 data-i18n="catalog.heading">Public server catalog</h2><span class="pill" id="results" aria-live="polite">0 results</span></div>
-    <div class="toolbar"><input id="search" data-i18n-aria="catalog.searchLabel" aria-label="Search locations" data-i18n-placeholder="catalog.search" placeholder="Search locations…"><select id="type" data-i18n-aria="catalog.typeLabel" aria-label="Server type"><option value="all" data-i18n="catalog.allTypes">All types</option><option value="generic" data-i18n="catalog.standard">Standard</option><option value="static" data-i18n="catalog.static">Static IP</option></select><select id="format" data-i18n-aria="catalog.formatLabel" aria-label="Export format"><option value="conf" data-i18n="catalog.conf">WireGuard (.conf)</option><option value="json" data-i18n="catalog.json">Xray outbound (.json)</option></select><button id="downloadSelected" class="primary" data-i18n="catalog.exportSelected">↓ Export selected</button><button id="downloadAll" data-i18n="catalog.exportAll">↓ All filtered</button></div>
+    <div class="toolbar">
+      <input id="search" data-i18n-aria="catalog.searchLabel" aria-label="Search locations" data-i18n-placeholder="catalog.search" placeholder="Search locations…">
+      <select id="type" data-i18n-aria="catalog.typeLabel" aria-label="Server type"><option value="all" data-i18n="catalog.allTypes">All types</option><option value="generic" data-i18n="catalog.standard">Standard</option><option value="static" data-i18n="catalog.static">Static IP</option></select>
+      <select id="format" data-i18n-aria="catalog.formatLabel" aria-label="Export format">
+        <option value="conf" data-i18n="catalog.conf">WireGuard (.conf)</option>
+        <option value="json" data-i18n="catalog.json">Xray outbound (.json)</option>
+        <option value="socks5" data-i18n="catalog.socks5">SOCKS5 for VPS (.zip)</option>
+      </select>
+      <button id="downloadSelected" class="primary" data-i18n="catalog.exportSelected">↓ Export selected</button>
+      <button id="downloadAll" data-i18n="catalog.exportAll">↓ All filtered</button>
+    </div>
+    <fieldset id="socksOptions" class="socks-options" hidden>
+      <legend data-i18n="socks.settings">SOCKS5 settings</legend>
+      <div class="socks-fields">
+        <label><span data-i18n="socks.bind">VPS private IPv4 address</span><input id="socksBind" type="text" dir="ltr" autocomplete="off" inputmode="decimal" placeholder="10.0.0.5" maxlength="15" aria-describedby="socksFeedback" required></label>
+        <label><span data-i18n="socks.port">First TCP port</span><input id="socksPort" type="number" dir="ltr" min="1024" max="65535" value="1080" aria-describedby="socksFeedback" required></label>
+      </div>
+      <p class="socks-help" data-i18n="socks.deployHelp">Start the service on the VPS, then use connections.txt to configure the destination panel.</p>
+      <p id="socksFeedback" class="socks-feedback" role="status" aria-atomic="true"></p>
+    </fieldset>
     <div class="catalog-bulk">
       <label class="catalog-check"><input type="checkbox" id="selectAll" disabled><span data-i18n="catalog.selectAll">Select all filtered servers</span></label>
       <span id="selectionHint" aria-live="polite"></span>
@@ -58,8 +77,10 @@
   </div>
   <textarea id="previewText" dir="ltr" rows="12" readonly spellcheck="false" autocomplete="off"
     aria-label="Configuration text" data-i18n-aria="preview.text"></textarea>
+  <p id="socksPreviewHelp" class="socks-help" data-i18n="socks.previewHelp" hidden>Use this address after starting the service from its ZIP on the VPS.</p>
   <div class="preview-actions">
     <button id="copyPreview" class="primary" type="button" data-i18n="preview.copy">Copy configuration</button>
+    <button id="downloadSocksPreview" type="button" data-i18n="socks.download" hidden>Download deployment ZIP</button>
     <p id="previewCopyStatus" role="status" aria-atomic="true"></p>
   </div>
 </dialog>

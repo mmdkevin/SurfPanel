@@ -82,6 +82,44 @@
   color: var(--muted);
 }
 
+#locations .socks-options {
+  min-inline-size: 0;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+#locations .socks-options legend {
+  padding-inline: 5px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+#locations .socks-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+#locations .socks-fields input {
+  width: 100%;
+}
+
+#locations .socks-fields input[aria-invalid="true"] {
+  border-color: var(--ui-error-text);
+}
+
+#locations .socks-feedback {
+  margin: 0;
+  color: var(--ui-error-text);
+  font-size: 12px;
+}
+
+.socks-help {
+  font-size: 12px;
+}
+
 #locations .catalog-bulk {
   display: flex;
   align-items: center;
