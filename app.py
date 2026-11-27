@@ -7,7 +7,6 @@ from fastapi import FastAPI, Depends, HTTPException, Request as Incoming
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field, SecretStr
-from socks_bundle import SocksBundleError, SocksOptions, connection_url, make_socks_bundle, resolve_options
 
 ROOT = Path(__file__).resolve().parent
 USER = os.getenv('PANEL_USER', 'admin')
@@ -150,7 +149,6 @@ class Export(BaseModel):
     private_key: SecretStr
     ids: list[str] = Field(min_length=1,max_length=1500)
     format: str = 'conf'
-    socks: SocksOptions | None = None
 
 
 class Login(BaseModel):
@@ -265,24 +263,10 @@ def schema(): return app.openapi()
 def export(body:Export):
     key=body.private_key.get_secret_value().strip()
     if not valid_key(key): raise HTTPException(400,'Invalid WireGuard private key (32-byte Base64)')
-    if body.format not in ('conf','json','socks5'): raise HTTPException(400,'Format must be conf, json or socks5')
-    ids=list(dict.fromkeys(body.ids))
-    if body.format == 'socks5':
-        try:
-            bind, port, password = resolve_options(body.socks, len(ids))
-        except SocksBundleError as error:
-            raise HTTPException(400, str(error)) from None
+    if body.format not in ('conf','json'): raise HTTPException(400,'Format must be conf or json')
     lookup={s['id']:s for s in catalog()['rows']}
+    ids=list(dict.fromkeys(body.ids))
     if any(i not in lookup for i in ids): raise HTTPException(404,'Unknown cluster; refresh server list')
-    if body.format == 'socks5':
-        if body.socks.preview:
-            return Response(connection_url(bind, port, password), media_type='text/plain')
-        entries = [(lookup[i], make_xray(lookup[i], key)) for i in ids]
-        return Response(
-            make_socks_bundle(entries, bind, port, password, DNS),
-            media_type='application/zip',
-            headers={'Content-Disposition': 'attachment; filename="surfpanel-socks5.zip"'},
-        )
     entries=[]
     for i in ids:
         s=lookup[i]

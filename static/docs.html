@@ -27,26 +27,12 @@
   "updated": 1700000000,
   "errors": []
 }</pre></details></section>
-<section class="doc-card" id="export"><div class="endpoint"><span class="method post">POST</span><code dir="ltr">/api/export</code></div><h2 data-i18n="docs.export">دریافت کانفیگ</h2><p data-i18n="docs.exportHelp"></p><div class="table-wrap"><table><thead><tr><th data-i18n="docs.parameter"></th><th data-i18n="docs.type"></th><th data-i18n="docs.description"></th></tr></thead><tbody><tr><td><code>private_key</code></td><td><code>string</code></td><td data-i18n="docs.keyHelp"></td></tr><tr><td><code>ids</code></td><td><code>string[]</code></td><td data-i18n="docs.idsHelp"></td></tr><tr><td><code>format</code></td><td><code>string</code></td><td data-i18n="docs.formatHelp"></td></tr><tr><td><code>socks</code></td><td><code>object</code></td><td data-i18n="docs.socksOptions"></td></tr></tbody></table></div>
+<section class="doc-card" id="export"><div class="endpoint"><span class="method post">POST</span><code dir="ltr">/api/export</code></div><h2 data-i18n="docs.export">دریافت کانفیگ</h2><p data-i18n="docs.exportHelp"></p><div class="table-wrap"><table><thead><tr><th data-i18n="docs.parameter"></th><th data-i18n="docs.type"></th><th data-i18n="docs.description"></th></tr></thead><tbody><tr><td><code>private_key</code></td><td><code>string</code></td><td data-i18n="docs.keyHelp"></td></tr><tr><td><code>ids</code></td><td><code>string[]</code></td><td data-i18n="docs.idsHelp"></td></tr><tr><td><code>format</code></td><td><code>string</code></td><td data-i18n="docs.formatHelp"></td></tr></tbody></table></div>
 <div class="code-header"><span data-i18n="docs.payload"></span><button type="button" data-copy-for="payloadExample" data-i18n="docs.copy">کپی</button></div><pre id="payloadExample" dir="ltr">{
   "private_key": "YOUR_REGISTERED_WIREGUARD_PRIVATE_KEY",
   "ids": ["SERVER_ID"],
   "format": "conf"
 }</pre><p class="muted" data-i18n="docs.payloadHelp"></p>
-<details>
-  <summary data-i18n="docs.socksExample">نمونهٔ درخواست SOCKS5</summary>
-  <div class="code-header"><span data-i18n="docs.payload"></span><button type="button" data-copy-for="socksPayloadExample" data-i18n="docs.copy">کپی</button></div>
-  <pre id="socksPayloadExample" dir="ltr">{
-  "private_key": "YOUR_REGISTERED_WIREGUARD_PRIVATE_KEY",
-  "ids": ["SERVER_ID"],
-  "format": "socks5",
-  "socks": {
-    "bind": "10.0.0.5",
-    "port": 1080
-  }
-}</pre>
-  <p class="muted" data-i18n="docs.socksPreview"></p>
-</details>
 <div class="code-header"><span data-i18n="docs.request"></span><button type="button" data-copy-for="exportExample" data-i18n="docs.copy">کپی</button></div><pre id="exportExample" dir="ltr"></pre><p class="inline-note" data-i18n="docs.exportResult"></p></section>
 <section class="doc-card" id="health"><div class="endpoint"><span class="method get">GET</span><code dir="ltr">/api/health</code></div><h2 data-i18n="docs.health">سلامت پنل</h2><p data-i18n="docs.healthHelp"></p><div class="code-header"><span data-i18n="docs.request"></span><button type="button" data-copy-for="healthExample" data-i18n="docs.copy">کپی</button></div><pre id="healthExample" dir="ltr"></pre><pre dir="ltr">{"app": "SurfPanel", "status": "ok"}</pre></section>
 <section class="doc-card" id="errors"><h2 data-i18n="docs.errors">خطاها و پاسخ‌ها</h2><p data-i18n="docs.errorIntro"></p><div class="table-wrap"><table><thead><tr><th data-i18n="docs.status"></th><th data-i18n="docs.description"></th></tr></thead><tbody><tr><td><code>400</code></td><td data-i18n="docs.error400"></td></tr><tr><td><code>401</code></td><td data-i18n="docs.error401"></td></tr><tr><td><code>403</code></td><td data-i18n="docs.error403"></td></tr><tr><td><code>404</code></td><td data-i18n="docs.error404"></td></tr><tr><td><code>413</code></td><td data-i18n="docs.error413"></td></tr><tr><td><code>422</code></td><td data-i18n="docs.error422"></td></tr><tr><td><code>502</code></td><td data-i18n="docs.error502"></td></tr></tbody></table></div><p class="muted" data-i18n="docs.schemaHelp"></p></section>
