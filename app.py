@@ -210,8 +210,23 @@ def logout(request: Incoming):
 def make_conf(s, key):
     return f'[Interface]\nPrivateKey = {key}\nAddress = {ADDRESS}\nDNS = {", ".join(DNS)}\n\n[Peer]\nPublicKey = {s["public_key"]}\nAllowedIPs = 0.0.0.0/0\nEndpoint = {s["host"]}:51820\nPersistentKeepalive = 25\n'
 
-def make_xray(s,key):
-    return {'tag':'surfshark-'+s['id'],'protocol':'wireguard','settings':{'secretKey':key,'address':[ADDRESS],'peers':[{'publicKey':s['public_key'],'endpoint':s['host']+':51820','allowedIPs':['0.0.0.0/0'],'keepAlive':25}],'mtu':1420}}
+def make_xray(server, key):
+    return {
+        'tag': 'surfshark-' + server['id'],
+        'protocol': 'wireguard',
+        'settings': {
+            'noKernelTun': True,
+            'secretKey': key,
+            'address': [ADDRESS],
+            'peers': [{
+                'publicKey': server['public_key'],
+                'endpoint': server['host'] + ':51820',
+                'allowedIPs': ['0.0.0.0/0'],
+                'keepAlive': 25,
+            }],
+            'mtu': 1420,
+        },
+    }
 
 def filename(s,fmt):
     name = re.sub(r'[^a-z0-9-]','-',s['host'].split('.')[0])[:80]
