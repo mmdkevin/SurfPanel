@@ -1,5 +1,10 @@
 'use strict';
 const UI = window.SurfUI;
+try {
+  sessionStorage.removeItem(UI.rememberedKeysStorageKey);
+} catch {
+  // Sign-in must still work when the browser blocks storage.
+}
 const form = document.getElementById('loginForm');
 const username = document.getElementById('username');
 const password = document.getElementById('password');

@@ -83,7 +83,13 @@
       'accounts.privateKey': 'WireGuard private key', 'accounts.keyPlaceholder': 'Paste your private key',
       'accounts.add': '+ Add key', 'accounts.active': 'Selected key', 'accounts.none': 'No key selected',
       'accounts.remove': 'Remove key',
-      'accounts.hint': 'Keys are cleared when you reload or close this tab. Export sends the selected key to your panel.',
+      'accounts.hint': 'Export sends the selected key to your panel.',
+      'accounts.remember': 'Remember keys after a page reload',
+      'accounts.storageHelp': 'Use on a personal device. Keys are saved for this tab and cleared when you sign out.',
+      'accounts.remembered': 'Keys will be restored after a reload in this tab.',
+      'accounts.forgotten': 'Saved keys removed. Current keys are active until you reload.',
+      'accounts.storageUnavailable': 'The browser could not save keys for reload. You can use them on this page.',
+      'accounts.storageClearFailed': 'The browser could not clear the saved keys. Clear site data to remove them.',
       'accounts.defaultName': 'Key {number}',
       'accounts.missingKey': 'Paste your WireGuard private key first.',
       'accounts.invalidKey': 'Paste the Private key from Surfshark or the PrivateKey line from your WireGuard configuration.',
@@ -203,7 +209,13 @@
       'accounts.privateKey': 'کلید خصوصی WireGuard', 'accounts.keyPlaceholder': 'کلید خصوصی را اینجا بچسبان',
       'accounts.add': '+ افزودن کلید', 'accounts.active': 'کلید انتخاب‌شده', 'accounts.none': 'کلیدی انتخاب نشده',
       'accounts.remove': 'حذف کلید',
-      'accounts.hint': 'با تازه‌کردن صفحه یا بستن تب، کلیدها پاک می‌شوند. هنگام خروجی، کلید انتخاب‌شده به پنل خودت ارسال می‌شود.',
+      'accounts.hint': 'هنگام خروجی، کلید انتخاب‌شده به پنل خودت ارسال می‌شود.',
+      'accounts.remember': 'کلیدها را بعد از رفرش به خاطر بسپار',
+      'accounts.storageHelp': 'روی دستگاه شخصی فعال کن. کلیدها برای همین تب ذخیره می‌شوند و با خروج از پنل پاک می‌شوند.',
+      'accounts.remembered': 'بعد از رفرش همین تب، کلیدها برمی‌گردند.',
+      'accounts.forgotten': 'نسخهٔ ذخیره‌شده پاک شد. کلیدهای فعلی تا رفرش صفحه فعال‌اند.',
+      'accounts.storageUnavailable': 'مرورگر نتوانست کلیدها را برای رفرش ذخیره کند. هنوز می‌توانی در همین صفحه از آن‌ها استفاده کنی.',
+      'accounts.storageClearFailed': 'مرورگر نتوانست کلیدهای ذخیره‌شده را پاک کند. برای حذفشان، داده‌های این سایت را پاک کن.',
       'accounts.defaultName': 'کلید {number}',
       'accounts.missingKey': 'اول کلید خصوصی وایرگارد را بچسبان.',
       'accounts.invalidKey': 'مقدار Private key را از Surfshark یا خط PrivateKey را از فایل کانفیگ وایرگارد کپی کن.',
@@ -272,7 +284,12 @@
     if (document.body?.dataset.page) document.title = t(document.body.dataset.page + '.pageTitle');
     document.dispatchEvent(new CustomEvent('surfpanel:preferences', {detail: {language, theme}}));
   }
-  window.SurfUI = {t, number, get language() { return language; }, get theme() { return theme; }};
+  window.SurfUI = {
+    t, number,
+    rememberedKeysStorageKey: 'surfpanel.rememberedKeys.v1',
+    get language() { return language; },
+    get theme() { return theme; },
+  };
   // Runs before styles load to avoid a flash of the wrong theme or direction.
   document.documentElement.lang = language;
   document.documentElement.dir = language === 'fa' ? 'rtl' : 'ltr';

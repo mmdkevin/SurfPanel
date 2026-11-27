@@ -9,22 +9,39 @@ let copyAttempt = 0, copyFeedback = '';
 let keySequence = 0, keyNotice = null;
 let notice = {key: 'status.loading', values: {}, error: false};
 const countryCache = new Map();
-let englishRegions = null;
+const countryAliases = new Map([
+  ['bosnia and herzegovina', 'BA'],
+  ['macau', 'MO'], ['macao', 'MO'],
+  ['marocco', 'MA'],
+  ['myanmar', 'MM'], ['burma', 'MM'],
+  ['turkey', 'TR'], ['czech republic', 'CZ'],
+]);
+const persianCountryNames = {
+  BA: 'بوسنی و هرزگوین',
+  MO: 'ماکائو',
+  MA: 'مراکش',
+  MM: 'میانمار',
+};
+let englishRegions = null, persianRegions = null;
 
 function countryName(name) {
-  if (UI.language === 'en' || !name || typeof Intl.DisplayNames !== 'function') return name;
+  if (UI.language === 'en' || !name) return name;
+  const normalized = name.toLowerCase();
+  const alias = countryAliases.get(normalized);
+  if (persianCountryNames[alias]) return persianCountryNames[alias];
+  if (typeof Intl.DisplayNames !== 'function') return name;
   if (countryCache.has(name)) return countryCache.get(name);
   if (!englishRegions) {
     englishRegions = new Map();
     const names = new Intl.DisplayNames(['en'], {type: 'region'});
+    persianRegions = new Intl.DisplayNames(['fa'], {type: 'region'});
     for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
       const code = String.fromCharCode(a, b), label = names.of(code);
       if (label && label !== code) englishRegions.set(label.toLowerCase(), code);
     }
-    englishRegions.set('turkey', 'TR'); englishRegions.set('czech republic', 'CZ');
   }
-  const code = englishRegions.get(name.toLowerCase());
-  const translated = code ? new Intl.DisplayNames(['fa'], {type: 'region'}).of(code) : name;
+  const code = alias || englishRegions.get(normalized);
+  const translated = code ? (persianCountryNames[code] || persianRegions.of(code)) : name;
   countryCache.set(name, translated);
   return translated;
 }
@@ -201,7 +218,7 @@ function render() {
 async function apiFetch(url, options = {}) {
   const response = await fetch(url, {credentials: 'same-origin', ...options});
   if (response.status === 401) {
-    accounts.clear(); $('privateKey').value = ''; setPreviewText('');
+    clearSessionKeys();
     window.location.replace('/login'); throw problem('status.expired');
   }
   return response;
@@ -253,11 +270,72 @@ function parsePrivateKey(input) {
   return key;
 }
 
+function deleteSavedKeys() {
+  try {
+    sessionStorage.removeItem(UI.rememberedKeysStorageKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function restoreSavedKeys() {
+  $('rememberKeys').checked = false;
+  let saved;
+  try {
+    const raw = sessionStorage.getItem(UI.rememberedKeysStorageKey);
+    if (raw === null) return '';
+    saved = JSON.parse(raw);
+  } catch {
+    deleteSavedKeys();
+    return '';
+  }
+  if (!Array.isArray(saved?.keys)) {
+    deleteSavedKeys();
+    return '';
+  }
+  for (const entry of saved.keys) {
+    const id = entry?.id;
+    if (!Number.isSafeInteger(id) || id < 1 || typeof entry.name !== 'string'
+        || typeof entry.key !== 'string' || parsePrivateKey(entry.key) !== entry.key) continue;
+    accounts.set(String(id), {name: entry.name.slice(0, 60), key: entry.key});
+    keySequence = Math.max(keySequence, id);
+  }
+  $('rememberKeys').checked = true;
+  return typeof saved.active === 'string' ? saved.active : '';
+}
+
+function saveRememberedKeys() {
+  const control = $('rememberKeys');
+  if (!control.checked) return true;
+  const keys = [...accounts].map(([id, account]) => ({id: Number(id), ...account}));
+  try {
+    sessionStorage.setItem(UI.rememberedKeysStorageKey, JSON.stringify({
+      keys, active: $('accountsSelect').value,
+    }));
+    return true;
+  } catch {
+    control.checked = false;
+    const deleted = deleteSavedKeys();
+    showKeyNotice(deleted ? 'accounts.storageUnavailable' : 'accounts.storageClearFailed', true);
+    return false;
+  }
+}
+
+function clearSessionKeys() {
+  accounts.clear();
+  $('rememberKeys').checked = false;
+  deleteSavedKeys();
+  $('privateKey').value = '';
+  setPreviewText('');
+  refreshAccounts();
+}
+
 function paintKeyNotice() {
   const message = $('keyFeedback');
   message.textContent = keyNotice ? UI.t(keyNotice.key) : '';
   message.classList.toggle('error', Boolean(keyNotice?.error));
-  if (keyNotice?.error) $('privateKey').setAttribute('aria-invalid', 'true');
+  if (['accounts.invalidKey', 'accounts.missingKey'].includes(keyNotice?.key)) $('privateKey').setAttribute('aria-invalid', 'true');
   else $('privateKey').removeAttribute('aria-invalid');
 }
 
@@ -289,16 +367,26 @@ $('accountForm').addEventListener('submit', event => {
   accounts.set(id, {name: $('accountName').value.trim(), key});
   event.currentTarget.reset();
   refreshAccounts(id);
-  showKeyNotice('accounts.keyAdded');
+  if (saveRememberedKeys()) showKeyNotice('accounts.keyAdded');
 });
 $('accountsSelect').addEventListener('change', () => {
   showKeyNotice(null);
   updateSelection();
+  saveRememberedKeys();
 });
 $('removeAccount').addEventListener('click', () => {
   accounts.delete($('accountsSelect').value);
   refreshAccounts();
-  showKeyNotice('accounts.keyRemoved');
+  if (saveRememberedKeys()) showKeyNotice('accounts.keyRemoved');
+});
+$('rememberKeys').addEventListener('change', event => {
+  if (event.target.checked) {
+    if (saveRememberedKeys()) showKeyNotice('accounts.remembered');
+  } else if (deleteSavedKeys()) {
+    showKeyNotice('accounts.forgotten');
+  } else {
+    showKeyNotice('accounts.storageClearFailed', true);
+  }
 });
 $('search').addEventListener('input', () => {
   closedSearchCountries.clear();
@@ -401,7 +489,9 @@ $('logout').addEventListener('click', async () => {
   try {
     const response = await fetch('/auth/logout', {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-SurfPanel': '1'}, body: '{}'});
     if (!response.ok) throw problem('status.logoutFailed');
-    accounts.clear(); selected.clear(); $('privateKey').value = ''; setPreviewText(''); window.location.replace('/login');
+    selected.clear();
+    clearSessionKeys();
+    window.location.replace('/login');
   } catch (error) { showError(error); $('logout').disabled = false; }
 });
 document.addEventListener('surfpanel:preferences', () => {
@@ -410,4 +500,7 @@ document.addEventListener('surfpanel:preferences', () => {
   paintCopyFeedback();
 });
 window.addEventListener('pageshow', event => { if (event.persisted) window.location.reload(); });
-refreshAccounts(); render(); refresh();
+refreshAccounts(restoreSavedKeys());
+saveRememberedKeys();
+render();
+refresh();

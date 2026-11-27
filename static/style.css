@@ -24,6 +24,32 @@
   border-color: var(--ui-error-text);
 }
 
+#accounts .key-storage {
+  margin-block-start: 16px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--line);
+}
+
+#accounts .key-storage label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+#accounts .key-storage input {
+  flex: none;
+  margin: 0;
+}
+
+#accounts .key-storage p {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+
 #previewText {
   display: block;
   width: 100%;

@@ -34,7 +34,11 @@
       <button class="primary" type="submit" data-i18n="accounts.add">+ Add key</button>
     </form>
     <p id="keyFeedback" class="key-feedback" role="status" aria-atomic="true"></p>
-    <div class="accountbar"><label><span data-i18n="accounts.active">Selected key</span><select id="accountsSelect"><option value="" data-i18n="accounts.none">No key selected</option></select></label><button id="removeAccount" class="subtle" data-i18n="accounts.remove">Remove key</button><span class="hint" data-i18n="accounts.hint">Keys stay in this tab’s memory. Export sends the selected key to your own panel.</span></div>
+    <div class="accountbar"><label><span data-i18n="accounts.active">Selected key</span><select id="accountsSelect"><option value="" data-i18n="accounts.none">No key selected</option></select></label><button id="removeAccount" class="subtle" data-i18n="accounts.remove">Remove key</button><span class="hint" data-i18n="accounts.hint">Export sends the selected key to your own panel.</span></div>
+    <div class="key-storage">
+      <label><input id="rememberKeys" type="checkbox" autocomplete="off" aria-describedby="keyStorageHelp"><span data-i18n="accounts.remember">Remember keys after a page reload</span></label>
+      <p id="keyStorageHelp" data-i18n="accounts.storageHelp">Use on a personal device. Keys are saved for this tab and cleared when you sign out.</p>
+    </div>
   </section>
   <section class="panel" id="locations">
     <div class="sectionhead"><div><h2 data-i18n="catalog.heading">Public server catalog</h2><p data-i18n="catalog.intro">These locations are public Surfshark metadata, available before adding a key.</p></div><span class="pill" id="results" aria-live="polite">0 results</span></div>
