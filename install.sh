@@ -300,8 +300,8 @@ uninstall_panel(){
   [[ "$path" != / && "$path" == "$DEST" ]] || die 'Invalid uninstall path.'
   require_compose
   printf '\nThis removes the SurfPanel containers, project data, and all files in %s.\n' "$path"
-  IFS= read -r -p 'Type the full installation path to confirm: ' confirmation || return 0
-  if [[ "$confirmation" != "$path" ]]; then
+  IFS= read -r -p 'Uninstall SurfPanel? [y/N]: ' confirmation || return 0
+  if [[ ${confirmation,,} != y && ${confirmation,,} != yes ]]; then
     log 'Uninstall canceled.'
     return 0
   fi
