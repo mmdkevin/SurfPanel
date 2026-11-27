@@ -89,7 +89,7 @@ def stage_change(setting, backup_dir, env_path=Path('.env')):
             if not value:
                 return False
             if not PASSWORD_PATTERN.fullmatch(value):
-                raise ChangeError('Use 16–128 characters from A–Z, a–z, 0–9, or _.@!%+-')
+                raise ChangeError('Use 16-128 characters from A-Z, a-z, 0-9, or _.@!%+-')
             if value == settings[key]:
                 return False
             if getpass.getpass('Repeat the new password: ') != value:
@@ -99,7 +99,7 @@ def stage_change(setting, backup_dir, env_path=Path('.env')):
         if not value:
             return False
         if not USER_PATTERN.fullmatch(value):
-            raise ChangeError('Use 1–64 characters from A–Z, a–z, 0–9, or _.@-')
+            raise ChangeError('Use 1-64 characters from A-Z, a-z, 0-9, or _.@-')
         if value == settings[key]:
             return False
     else:
@@ -107,7 +107,7 @@ def stage_change(setting, backup_dir, env_path=Path('.env')):
         if not value:
             return False
         if not PORT_PATTERN.fullmatch(value) or not 1024 <= int(value) <= 65535:
-            raise ChangeError('Port must be 1024–65535')
+            raise ChangeError('Port must be 1024-65535')
         port = int(value)
         if port == int(settings[key]):
             return False

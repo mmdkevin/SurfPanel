@@ -60,7 +60,7 @@ if [[ -f "$SCRIPT_DIR/app.py" && -f "$SCRIPT_DIR/compose.yaml" && -f "$SCRIPT_DI
   DEST=$SCRIPT_DIR
 fi
 
-# Scope every Docker command to the installer’s local daemon and Compose project.
+# Scope every Docker command to the installer's local daemon and Compose project.
 export DOCKER_HOST=unix:///var/run/docker.sock
 unset DOCKER_CONTEXT COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE PANEL_BIND PANEL_PORT PANEL_DOMAIN PANEL_USER PANEL_PASSWORD
 
@@ -243,8 +243,8 @@ PY
 
 enter_installation(){
   [[ -f "$DEST/app.py" && -f "$DEST/compose.yaml" && -f "$DEST/.env" && ! -L "$DEST/.env" ]] ||
-    die "نصب فعال SurfPanel در $DEST پیدا نشد."
-  grep -q '^  surfpanel:$' "$DEST/compose.yaml" || die "فایل Compose در $DEST متعلق به SurfPanel نیست."
+    die "SurfPanel installation was not found in $DEST."
+  grep -q '^  surfpanel:$' "$DEST/compose.yaml" || die "SurfPanel service was not found in $DEST/compose.yaml."
   cd -- "$DEST"
   lock_installation
   settings_helper=$PWD/install_summary.py
@@ -260,18 +260,18 @@ enter_installation(){
 show_panel_login(){
   enter_installation
   python3 "$settings_helper" "$SERVER_IP"
-  printf 'پورت پنل: %s\n' "$(sed -n 's/^PANEL_PORT=//p' .env)"
+  printf 'Panel port: %s\n' "$(sed -n 's/^PANEL_PORT=//p' .env)"
 }
 
 finish_panel_change(){
   if (( restore_settings )); then
-    log 'اعمال تنظیمات ناموفق بود. تنظیمات قبلی در حال بازگردانی هستند.'
+    log 'The change failed. Restoring the previous settings.'
     if ! mv -f -- "$staged/original.env" .env; then
-      log "فایل پشتیبان تنظیمات در $PWD/$staged/original.env باقی مانده است."
+      log "The settings backup is available at $PWD/$staged/original.env."
       return 1
     fi
     if ! docker compose up -d --no-deps --force-recreate surfpanel || ! verify_panel; then
-      log 'تنظیمات قبلی بازگردانده شدند، ولی پاسخ پنل تأیید نشد. خروجی docker compose ps را بررسی کن.'
+      log 'The previous settings were restored. Check the panel status with docker compose ps.'
     fi
   fi
   rm -f -- "$staged/new.env" "$staged/original.env" && rmdir -- "$staged"
@@ -290,31 +290,31 @@ change_panel_setting(){
   docker compose up -d --no-deps --force-recreate surfpanel
   verify_panel
   restore_settings=0
-  log 'تغییر اعمال شد و دسترسی به پنل بررسی شد.'
+  log 'Settings updated and panel access verified.'
 }
 
 uninstall_panel(){
   local path confirmation
   enter_installation
   path=$(pwd -P)
-  [[ "$path" != / && "$path" == "$DEST" ]] || die 'مسیر نصب برای حذف معتبر نیست.'
+  [[ "$path" != / && "$path" == "$DEST" ]] || die 'Invalid uninstall path.'
   require_compose
-  printf '\nکانتینرها، داده‌های همین پروژه و همهٔ فایل‌های %s پاک می‌شوند.\n' "$path"
-  IFS= read -r -p 'برای تأیید حذف، مسیر بالا را کامل وارد کن: ' confirmation || return 0
+  printf '\nThis removes the SurfPanel containers, project data, and all files in %s.\n' "$path"
+  IFS= read -r -p 'Type the full installation path to confirm: ' confirmation || return 0
   if [[ "$confirmation" != "$path" ]]; then
-    log 'حذف لغو شد.'
+    log 'Uninstall canceled.'
     return 0
   fi
   docker compose down --volumes --rmi local
   cd /
   rm -rf --one-file-system -- "$path"
-  [[ ! -e "$path" ]] || die "بخشی از مسیر نصب حذف نشد: $path"
-  log 'SurfPanel حذف شد.'
+  [[ ! -e "$path" ]] || die "Could not fully remove $path."
+  log 'SurfPanel was uninstalled.'
 }
 
 finish_menu_action(){
   if [[ -n $staged ]]; then
-    finish_panel_change || log 'پاک‌سازی فایل‌های موقت تغییر تنظیمات کامل نشد.'
+    finish_panel_change || log 'Could not remove the temporary settings files.'
   fi
   if [[ -n $settings_helper_dir ]]; then
     rm -f -- "$settings_helper_dir/install_summary.py" && rmdir -- "$settings_helper_dir"
@@ -337,22 +337,23 @@ run_menu_action(){
   action_status=$?
   set -e
   if (( action_status != 0 )); then
-    log 'عملیات کامل نشد. پیام بالا را بررسی کن.'
+    log 'The operation failed. Check the message above.'
   fi
 }
 
 login_menu(){
   local choice
   while true; do
-    printf '\n%s\n' 'اطلاعات ورود به پنل' '1) مشاهدهٔ آدرس، نام کاربری و رمز عبور' '2) تغییر نام کاربری' '3) تغییر رمز عبور' '4) تغییر پورت پنل' '0) بازگشت'
-    read -r -p 'گزینه: ' choice || return 0
+    printf '\nLogin details and settings\n'
+    printf '%s\n' '1) Show login details' '2) Change username' '3) Change password' '4) Change panel port' '0) Back'
+    read -r -p 'Select an option: ' choice || return 0
     case "$choice" in
       1) run_menu_action show_panel_login;;
       2) run_menu_action change_panel_setting username;;
       3) run_menu_action change_panel_setting password;;
       4) run_menu_action change_panel_setting port;;
       0) return 0;;
-      *) log 'گزینه نامعتبر است.';;
+      *) log 'Invalid option.';;
     esac
   done
 }
@@ -360,14 +361,15 @@ login_menu(){
 management_menu(){
   local choice
   while true; do
-    printf '\n%s\n' 'SurfPanel' '1) نصب پنل' '2) اطلاعات و تنظیمات ورود به پنل' '3) حذف کامل پنل' '0) خروج'
-    read -r -p 'گزینه: ' choice || return 0
+    printf '\nSurfPanel\n'
+    printf '%s\n' '1) Install panel' '2) Login details and settings' '3) Uninstall panel' '0) Exit'
+    read -r -p 'Select an option: ' choice || return 0
     case "$choice" in
       1) run_menu_action install_panel;;
       2) login_menu;;
       3) run_menu_action uninstall_panel;;
       0) return 0;;
-      *) log 'گزینه نامعتبر است.';;
+      *) log 'Invalid option.';;
     esac
   done
 }
