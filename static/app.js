@@ -104,8 +104,6 @@ function updateSelection() {
   $('downloadSelected').disabled = !active || !selected.size || busy;
   $('downloadAll').disabled = !active || !visibleServers.length || busy;
   $('removeAccount').disabled = !active;
-  $('keyState').textContent = UI.t(active ? 'catalog.keySelected' : 'catalog.noKey');
-  $('keyState').classList.toggle('ready', active);
   document.querySelectorAll('[data-export-action]').forEach(button => { button.disabled = !active || busy; });
 }
 function updateStats() {
