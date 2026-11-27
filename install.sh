@@ -10,6 +10,7 @@ REQUEST_BIND=''
 SERVER_IP=''
 UPDATE=0
 SHOW_MENU=0
+OPEN_MENU_AFTER_UPDATE=1
 if (($# == 0)) && [[ -t 0 ]]; then SHOW_MENU=1; fi
 log(){ printf '\n[SurfPanel] %s\n' "$*"; }
 die(){ printf '\n[SurfPanel] ERROR: %s\n' "$*" >&2; exit 1; }
@@ -17,18 +18,18 @@ trap_errors(){ trap 'printf "\n[SurfPanel] Failed at line %s. Review the precedi
 usage(){ cat <<'HELP'
 Usage: sudo bash install.sh [--menu|--install] [--domain panel.example.com] [--port 8080] [--server-ip IP] [--local|--public] [--update]
 --menu: open the management menu (default with no options in a terminal).
---install: install directly. The default installation exposes HTTP at the server IP.
+--install: install or update directly without opening the menu.
 --domain: add public HTTPS via Caddy (DNS and TCP 80/443 must already be ready).
 --port: panel port, chosen automatically on new installs if omitted.
 --server-ip: IPv4 address to display if automatic detection is unavailable.
 --local: restrict HTTP to SSH forwarding; --public restores direct IP access.
---update: fetch and fast-forward the Git checkout before rebuilding.
+--update: fetch and rebuild, then open the menu in an interactive terminal.
 HELP
 }
 while (($#)); do
   case "$1" in
     --menu) SHOW_MENU=1; shift;;
-    --install) SHOW_MENU=0; shift;;
+    --install) SHOW_MENU=0; OPEN_MENU_AFTER_UPDATE=0; shift;;
     --domain) [[ $# -ge 2 ]] || die 'Missing domain'; DOMAIN=$2; shift 2;;
     --port) [[ $# -ge 2 ]] || die 'Missing port'; REQUEST_PORT=$2; shift 2;;
     --server-ip) [[ $# -ge 2 ]] || die 'Missing server IP'; SERVER_IP=$2; shift 2;;
@@ -356,6 +357,12 @@ management_menu(){
 if (( SHOW_MENU )); then
   management_menu
 else
-  trap_errors
-  install_panel
+  # Release the install directory lock before handing control to the menu.
+  (
+    trap_errors
+    install_panel
+  )
+  if (( UPDATE && OPEN_MENU_AFTER_UPDATE )) && [[ -t 0 ]]; then
+    exec bash "$DEST/install.sh" --menu --server-ip "$SERVER_IP"
+  fi
 fi
