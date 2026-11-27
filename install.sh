@@ -9,12 +9,15 @@ REQUEST_PORT=''
 REQUEST_BIND=''
 SERVER_IP=''
 UPDATE=0
+SHOW_MENU=0
+if (($# == 0)) && [[ -t 0 ]]; then SHOW_MENU=1; fi
 log(){ printf '\n[SurfPanel] %s\n' "$*"; }
 die(){ printf '\n[SurfPanel] ERROR: %s\n' "$*" >&2; exit 1; }
-trap 'printf "\n[SurfPanel] Failed at line %s. Review the preceding error.\n" "$LINENO" >&2' ERR
+trap_errors(){ trap 'printf "\n[SurfPanel] Failed at line %s. Review the preceding error.\n" "$LINENO" >&2' ERR; }
 usage(){ cat <<'HELP'
-Usage: sudo bash install.sh [--domain panel.example.com] [--port 8080] [--server-ip IP] [--local|--public] [--update]
-Default: direct HTTP access at the server IP; credentials are displayed at the end.
+Usage: sudo bash install.sh [--menu|--install] [--domain panel.example.com] [--port 8080] [--server-ip IP] [--local|--public] [--update]
+--menu: open the management menu (default with no options in a terminal).
+--install: install directly. The default installation exposes HTTP at the server IP.
 --domain: add public HTTPS via Caddy (DNS and TCP 80/443 must already be ready).
 --port: panel port, chosen automatically on new installs if omitted.
 --server-ip: IPv4 address to display if automatic detection is unavailable.
@@ -24,6 +27,8 @@ HELP
 }
 while (($#)); do
   case "$1" in
+    --menu) SHOW_MENU=1; shift;;
+    --install) SHOW_MENU=0; shift;;
     --domain) [[ $# -ge 2 ]] || die 'Missing domain'; DOMAIN=$2; shift 2;;
     --port) [[ $# -ge 2 ]] || die 'Missing port'; REQUEST_PORT=$2; shift 2;;
     --server-ip) [[ $# -ge 2 ]] || die 'Missing server IP'; SERVER_IP=$2; shift 2;;
@@ -47,65 +52,80 @@ fi
 . /etc/os-release
 [[ ${ID:-} == ubuntu && ( ${VERSION_ID:-} == 22.04 || ${VERSION_ID:-} == 24.04 ) ]] || die 'Supported OS: Ubuntu 22.04 or 24.04 LTS.'
 [[ -d /run/systemd/system ]] || die 'A systemd-based VPS or host is required.'
-export DEBIAN_FRONTEND=noninteractive
-log 'Installing required Ubuntu packages...'
-apt-get update
-apt-get install -y ca-certificates curl git python3 iproute2
-
-# Preserve an existing Docker installation; do not uninstall packages or reset daemon config.
-if ! command -v docker >/dev/null 2>&1; then
-  log 'Installing Docker Engine from the official Docker APT repository...'
-  for pkg in docker.io docker-compose docker-compose-v2 docker-doc podman-docker containerd runc; do
-    if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then
-      die "Existing package $pkg may conflict with Docker CE. Resolve manually; nothing was removed."
-    fi
-  done
-  install -m 0755 -d /etc/apt/keyrings
-  curl -fsSL --retry 3 https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-  chmod a+r /etc/apt/keyrings/docker.asc
-  printf 'Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/docker.asc\n' "${UBUNTU_CODENAME:-$VERSION_CODENAME}" "$(dpkg --print-architecture)" > /etc/apt/sources.list.d/docker.sources
-  chmod 644 /etc/apt/sources.list.d/docker.sources
-  apt-get update
-  apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-elif ! docker compose version >/dev/null 2>&1; then
-  log 'Installing Compose v2 for the existing Docker Engine...'
-  if dpkg-query -W -f='${Status}' docker.io 2>/dev/null | grep -qx 'install ok installed'; then
-    apt-get install -y docker-compose-v2 || die 'Compose v2 is unavailable for existing Ubuntu Docker; install it manually.'
-  elif dpkg-query -W -f='${Status}' docker-ce 2>/dev/null | grep -qx 'install ok installed'; then
-    apt-get install -y docker-compose-plugin || die 'Install Compose v2 from the existing Docker repository.'
-  else
-    die 'Non-APT Docker detected without Compose v2; install the compatible plugin manually.'
-  fi
-fi
-# Force operations to the local system daemon, never a remote Docker context.
-export DOCKER_HOST=unix:///var/run/docker.sock
-unset DOCKER_CONTEXT COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES PANEL_BIND PANEL_PORT PANEL_DOMAIN PANEL_USER PANEL_PASSWORD
-systemctl enable --now docker.service
-docker info >/dev/null || die 'Local Docker daemon is unavailable.'
-docker compose version >/dev/null || die 'Docker Compose v2 is unavailable.'
 
 # Use the current checkout for a locally invoked script, /opt/SurfPanel for a downloaded script.
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ -f "$SCRIPT_DIR/app.py" && -f "$SCRIPT_DIR/compose.yaml" && -f "$SCRIPT_DIR/Dockerfile" ]]; then
   DEST=$SCRIPT_DIR
 fi
-if [[ ! -e $DEST ]]; then
-  log "Cloning project to $DEST..."
-  git clone --branch main --single-branch "$REPO" "$DEST"
-elif [[ ! -f "$DEST/app.py" || ! -f "$DEST/compose.yaml" || ! -f "$DEST/Dockerfile" ]]; then
-  die "Existing path $DEST is not a SurfPanel checkout. Move it manually first."
-fi
-cd -- "$DEST"
-if (( UPDATE )); then
-  [[ -d .git ]] || die '--update requires a Git checkout.'
-  [[ $(git -c safe.directory="$DEST" remote get-url origin) == "$REPO" ]] || die 'Unexpected Git origin; update manually.'
-  log 'Updating source (fast-forward only; local changes are not discarded)...'
-  git -c safe.directory="$DEST" pull --ff-only origin main
-fi
-[[ -f compose.https.yaml ]] || die 'Updated compose.https.yaml is missing. Upload all update files to GitHub first.'
-[[ -f install_summary.py ]] || die 'Updated install_summary.py is missing. Upload all update files to GitHub first.'
-# Validate an explicit display address before changing settings or starting containers.
-python3 - "$SERVER_IP" <<'PY'
+
+# Scope every Docker command to the installer’s local daemon and Compose project.
+export DOCKER_HOST=unix:///var/run/docker.sock
+unset DOCKER_CONTEXT COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE PANEL_BIND PANEL_PORT PANEL_DOMAIN PANEL_USER PANEL_PASSWORD
+
+lock_installation(){
+  local lock_fd
+  exec {lock_fd}<.
+  flock -n "$lock_fd" || die 'Another SurfPanel operation is running in this directory.'
+}
+
+require_compose(){
+  docker info >/dev/null || die 'Local Docker daemon is unavailable.'
+  docker compose version >/dev/null || die 'Docker Compose v2 is unavailable.'
+}
+
+install_panel(){
+  export DEBIAN_FRONTEND=noninteractive
+  log 'Installing required Ubuntu packages...'
+  apt-get update
+  apt-get install -y ca-certificates curl git python3 iproute2
+
+  # Preserve an existing Docker installation; do not uninstall packages or reset daemon config.
+  if ! command -v docker >/dev/null 2>&1; then
+    log 'Installing Docker Engine from the official Docker APT repository...'
+    for pkg in docker.io docker-compose docker-compose-v2 docker-doc podman-docker containerd runc; do
+      if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -qx 'install ok installed'; then
+        die "Existing package $pkg may conflict with Docker CE. Resolve manually; nothing was removed."
+      fi
+    done
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL --retry 3 https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+    chmod a+r /etc/apt/keyrings/docker.asc
+    printf 'Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/docker.asc\n' "${UBUNTU_CODENAME:-$VERSION_CODENAME}" "$(dpkg --print-architecture)" > /etc/apt/sources.list.d/docker.sources
+    chmod 644 /etc/apt/sources.list.d/docker.sources
+    apt-get update
+    apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  elif ! docker compose version >/dev/null 2>&1; then
+    log 'Installing Compose v2 for the existing Docker Engine...'
+    if dpkg-query -W -f='${Status}' docker.io 2>/dev/null | grep -qx 'install ok installed'; then
+      apt-get install -y docker-compose-v2 || die 'Compose v2 is unavailable for existing Ubuntu Docker; install it manually.'
+    elif dpkg-query -W -f='${Status}' docker-ce 2>/dev/null | grep -qx 'install ok installed'; then
+      apt-get install -y docker-compose-plugin || die 'Install Compose v2 from the existing Docker repository.'
+    else
+      die 'Non-APT Docker detected without Compose v2; install the compatible plugin manually.'
+    fi
+  fi
+  systemctl enable --now docker.service
+  require_compose
+
+  if [[ ! -e $DEST ]]; then
+    log "Cloning project to $DEST..."
+    git clone --branch main --single-branch "$REPO" "$DEST"
+  elif [[ ! -f "$DEST/app.py" || ! -f "$DEST/compose.yaml" || ! -f "$DEST/Dockerfile" ]]; then
+    die "Existing path $DEST is not a SurfPanel checkout. Move it manually first."
+  fi
+  cd -- "$DEST"
+  lock_installation
+  if (( UPDATE )); then
+    [[ -d .git ]] || die '--update requires a Git checkout.'
+    [[ $(git -c safe.directory="$DEST" remote get-url origin) == "$REPO" ]] || die 'Unexpected Git origin; update manually.'
+    log 'Updating source (fast-forward only; local changes are not discarded)...'
+    git -c safe.directory="$DEST" pull --ff-only origin main
+  fi
+  [[ -f compose.https.yaml ]] || die 'Updated compose.https.yaml is missing. Upload all update files to GitHub first.'
+  [[ -f install_summary.py ]] || die 'Updated install_summary.py is missing. Upload all update files to GitHub first.'
+  # Validate an explicit display address before changing settings or starting containers.
+  python3 - "$SERVER_IP" <<'PY'
 import ipaddress, sys
 if sys.argv[1]:
     try:
@@ -113,9 +133,9 @@ if sys.argv[1]:
         if address.is_loopback or address.is_unspecified or address.is_multicast: raise ValueError()
     except ValueError: raise SystemExit('--server-ip must be a reachable server IPv4 address')
 PY
-# Read/write .env without evaluating it as shell code; preserve existing credentials.
-log 'Preparing credentials and checking ports...'
-python3 - "$REQUEST_PORT" "$DOMAIN" "$REQUEST_BIND" <<'PY'
+  # Read/write .env without evaluating it as shell code; preserve existing credentials.
+  log 'Preparing credentials and checking ports...'
+  python3 - "$REQUEST_PORT" "$DOMAIN" "$REQUEST_BIND" <<'PY'
 import os, pathlib, re, secrets, socket, sys, tempfile
 p=pathlib.Path('.env')
 if p.is_symlink(): raise SystemExit('Refusing symlink .env')
@@ -160,21 +180,43 @@ with tempfile.NamedTemporaryFile(mode='w',dir='.',prefix='.env.',delete=False) a
     for k,v in values.items(): f.write(f'{k}={v}\n')
 os.replace(tmp,p)
 PY
-chmod 600 .env
-# Do not print compose config (it contains credentials).
-# Do not take over another web server's ports. Existing SurfPanel Caddy is allowed.
-if grep -q '^PANEL_DOMAIN=' .env; then
-  if [[ -z $(docker compose ps -q --status running caddy) ]] && [[ -n $(ss -H -ltn '( sport = :80 or sport = :443 )') ]]; then
-    die 'TCP 80 or 443 is already in use. Do not stop unrelated services; use your existing HTTPS reverse proxy or free these ports manually.'
+  chmod 600 .env
+  # Do not print compose config (it contains credentials).
+  # Do not take over another web server's ports. Existing SurfPanel Caddy is allowed.
+  if grep -q '^PANEL_DOMAIN=' .env; then
+    if [[ -z $(docker compose ps -q --status running caddy) ]] && [[ -n $(ss -H -ltn '( sport = :80 or sport = :443 )') ]]; then
+      die 'TCP 80 or 443 is already in use. Do not stop unrelated services; use your existing HTTPS reverse proxy or free these ports manually.'
+    fi
   fi
-fi
-log 'Building and starting SurfPanel...' 
-docker compose config --quiet
-docker compose up -d --build
-log 'Checking actual authenticated HTTP response...'
-if ! python3 - <<'PY'
-import base64, pathlib, time, urllib.error, urllib.request
-v=dict(l.split('=',1) for l in pathlib.Path('.env').read_text().splitlines())
+  log 'Building and starting SurfPanel...'
+  docker compose config --quiet
+  docker compose up -d --build
+  if ! verify_panel; then
+    docker compose ps --all surfpanel || true
+    docker compose logs --no-color --tail=80 surfpanel || true
+    die "Panel did not become ready. Review the logs above. Installation directory: $DEST"
+  fi
+  local active_domain
+  active_domain=$(sed -n 's/^PANEL_DOMAIN=//p' .env)
+  log 'Panel is running and local login check passed.'
+  if [[ -n $active_domain ]]; then
+    log 'Checking public HTTPS certificate locally (DNS and external reachability are separate checks)...'
+    if curl --silent --show-error --max-time 5 --retry 6 --retry-all-errors --retry-delay 5 --resolve "$active_domain:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$active_domain/" 2>/dev/null | grep -qx 303; then
+      printf 'HTTPS URL: https://%s (local TLS check passed)\n' "$active_domain"
+    else
+      printf 'WARNING: HTTPS is not verified yet. Check DNS, ports 80/443, and docker compose logs caddy. Use SSH meanwhile.\n' >&2
+    fi
+  fi
+  python3 install_summary.py "$SERVER_IP"
+}
+
+verify_panel(){
+  log 'Checking actual authenticated HTTP response...'
+  python3 - <<'PY'
+import base64, time, urllib.error, urllib.request
+from pathlib import Path
+from install_summary import read_settings
+_, v = read_settings(Path('.env'))
 url='http://127.0.0.1:'+v['PANEL_PORT']+'/api/health'
 req=urllib.request.Request(url,headers={'Authorization':'Basic '+base64.b64encode((v['PANEL_USER']+':'+v['PANEL_PASSWORD']).encode()).decode()})
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -195,20 +237,125 @@ for _ in range(30):
     time.sleep(2)
 else: raise SystemExit(f'Panel health check failed at {url}: {last_error}')
 PY
-then
-  log 'Health check failed; showing SurfPanel container status and recent logs...'
-  docker compose ps --all surfpanel || true
-  docker compose logs --no-color --tail=80 surfpanel || true
-  die "Panel did not become ready. Review the logs above. Installation directory: $DEST"
-fi
-active_domain=$(sed -n 's/^PANEL_DOMAIN=//p' .env)
-log 'Panel is running and local login check passed.'
-if [[ -n $active_domain ]]; then
-  log 'Checking public HTTPS certificate locally (DNS and external reachability are separate checks)...'
-  if curl --silent --show-error --max-time 5 --retry 6 --retry-all-errors --retry-delay 5 --resolve "$active_domain:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$active_domain/" 2>/dev/null | grep -qx 303; then
-    printf 'HTTPS URL: https://%s (local TLS check passed)\n' "$active_domain"
-  else
-    printf 'WARNING: HTTPS is not verified yet. Check DNS, ports 80/443, and docker compose logs caddy. Use SSH meanwhile.\n' >&2
+}
+
+enter_installation(){
+  [[ -f "$DEST/app.py" && -f "$DEST/compose.yaml" && -f "$DEST/.env" && ! -L "$DEST/.env" ]] ||
+    die "نصب فعال SurfPanel در $DEST پیدا نشد."
+  grep -q '^  surfpanel:$' "$DEST/compose.yaml" || die "فایل Compose در $DEST متعلق به SurfPanel نیست."
+  cd -- "$DEST"
+  lock_installation
+  python3 install_summary.py --validate-settings
+}
+
+show_panel_login(){
+  enter_installation
+  python3 install_summary.py "$SERVER_IP"
+  printf 'پورت پنل: %s\n' "$(sed -n 's/^PANEL_PORT=//p' .env)"
+}
+
+finish_panel_change(){
+  if (( restore_settings )); then
+    log 'اعمال تنظیمات ناموفق بود. تنظیمات قبلی در حال بازگردانی هستند.'
+    if ! mv -f -- "$staged/original.env" .env; then
+      log "فایل پشتیبان تنظیمات در $PWD/$staged/original.env باقی مانده است."
+      return 1
+    fi
+    if ! docker compose up -d --no-deps --force-recreate surfpanel || ! verify_panel; then
+      log 'تنظیمات قبلی بازگردانده شدند، ولی پاسخ پنل تأیید نشد. خروجی docker compose ps را بررسی کن.'
+    fi
   fi
+  rm -f -- "$staged/new.env" "$staged/original.env"
+  rmdir -- "$staged"
+}
+
+change_panel_setting(){
+  enter_installation
+  require_compose
+  staged=$(mktemp -d .panel-change.XXXXXXXX)
+  restore_settings=0
+  trap finish_panel_change EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  cp -p -- .env "$staged/original.env"
+  python3 install_summary.py --stage-change "$1" "$staged"
+  [[ -f "$staged/new.env" ]] || return 0
+  restore_settings=1
+  mv -f -- "$staged/new.env" .env
+  docker compose up -d --no-deps --force-recreate surfpanel
+  verify_panel
+  restore_settings=0
+  log 'تغییر اعمال شد و دسترسی به پنل بررسی شد.'
+}
+
+uninstall_panel(){
+  local path confirmation
+  enter_installation
+  path=$(pwd -P)
+  [[ "$path" != / && "$path" == "$DEST" ]] || die 'مسیر نصب برای حذف معتبر نیست.'
+  require_compose
+  printf '\nکانتینرها، داده‌های همین پروژه و همهٔ فایل‌های %s پاک می‌شوند.\n' "$path"
+  IFS= read -r -p 'برای تأیید حذف، مسیر بالا را کامل وارد کن: ' confirmation || return 0
+  if [[ "$confirmation" != "$path" ]]; then
+    log 'حذف لغو شد.'
+    return 0
+  fi
+  docker compose down --volumes --rmi local
+  cd /
+  rm -rf --one-file-system -- "$path"
+  [[ ! -e "$path" ]] || die "بخشی از مسیر نصب حذف نشد: $path"
+  log 'SurfPanel حذف شد.'
+}
+
+run_menu_action(){
+  local action_status
+  set +e
+  (
+    set -e
+    trap_errors
+    "$@"
+  )
+  action_status=$?
+  set -e
+  if (( action_status != 0 )); then
+    log 'عملیات کامل نشد. پیام بالا را بررسی کن.'
+  fi
+}
+
+login_menu(){
+  local choice
+  while true; do
+    printf '\n%s\n' 'اطلاعات ورود به پنل' '1) مشاهدهٔ آدرس، نام کاربری و رمز عبور' '2) تغییر نام کاربری' '3) تغییر رمز عبور' '4) تغییر پورت پنل' '0) بازگشت'
+    read -r -p 'گزینه: ' choice || return 0
+    case "$choice" in
+      1) run_menu_action show_panel_login;;
+      2) run_menu_action change_panel_setting username;;
+      3) run_menu_action change_panel_setting password;;
+      4) run_menu_action change_panel_setting port;;
+      0) return 0;;
+      *) log 'گزینه نامعتبر است.';;
+    esac
+  done
+}
+
+management_menu(){
+  local choice
+  while true; do
+    printf '\n%s\n' 'SurfPanel' '1) نصب پنل' '2) اطلاعات و تنظیمات ورود به پنل' '3) حذف کامل پنل' '0) خروج'
+    read -r -p 'گزینه: ' choice || return 0
+    case "$choice" in
+      1) run_menu_action install_panel;;
+      2) login_menu;;
+      3) run_menu_action uninstall_panel;;
+      0) return 0;;
+      *) log 'گزینه نامعتبر است.';;
+    esac
+  done
+}
+
+if (( SHOW_MENU )); then
+  management_menu
+else
+  trap_errors
+  install_panel
 fi
-python3 install_summary.py "$SERVER_IP"
