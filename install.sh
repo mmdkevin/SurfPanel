@@ -3,15 +3,15 @@
 set -Eeuo pipefail
 umask 077
 REPO=https://github.com/mmdkevin/SurfPanel.git
+SETTINGS_URL=https://raw.githubusercontent.com/mmdkevin/SurfPanel/main/install_summary.py
 DEST=/opt/SurfPanel
 DOMAIN=''
 REQUEST_PORT=''
 REQUEST_BIND=''
 SERVER_IP=''
 UPDATE=0
-SHOW_MENU=0
-OPEN_MENU_AFTER_UPDATE=1
-if (($# == 0)) && [[ -t 0 ]]; then SHOW_MENU=1; fi
+MODE=auto
+if (($# == 0)) && [[ -t 0 ]]; then MODE=menu; fi
 log(){ printf '\n[SurfPanel] %s\n' "$*"; }
 die(){ printf '\n[SurfPanel] ERROR: %s\n' "$*" >&2; exit 1; }
 trap_errors(){ trap 'printf "\n[SurfPanel] Failed at line %s. Review the preceding error.\n" "$LINENO" >&2' ERR; }
@@ -23,13 +23,13 @@ Usage: sudo bash install.sh [--menu|--install] [--domain panel.example.com] [--p
 --port: panel port, chosen automatically on new installs if omitted.
 --server-ip: IPv4 address to display if automatic detection is unavailable.
 --local: restrict HTTP to SSH forwarding; --public restores direct IP access.
---update: fetch and rebuild, then open the menu in an interactive terminal.
+--update: open the menu first. Option 1 fetches and rebuilds the panel.
 HELP
 }
 while (($#)); do
   case "$1" in
-    --menu) SHOW_MENU=1; shift;;
-    --install) SHOW_MENU=0; OPEN_MENU_AFTER_UPDATE=0; shift;;
+    --menu) MODE=menu; shift;;
+    --install) MODE=install; shift;;
     --domain) [[ $# -ge 2 ]] || die 'Missing domain'; DOMAIN=$2; shift 2;;
     --port) [[ $# -ge 2 ]] || die 'Missing port'; REQUEST_PORT=$2; shift 2;;
     --server-ip) [[ $# -ge 2 ]] || die 'Missing server IP'; SERVER_IP=$2; shift 2;;
@@ -213,9 +213,10 @@ PY
 
 verify_panel(){
   log 'Checking actual authenticated HTTP response...'
-  python3 - <<'PY'
-import base64, time, urllib.error, urllib.request
+  python3 -B - "${settings_helper:-$PWD/install_summary.py}" <<'PY'
+import base64, sys, time, urllib.error, urllib.request
 from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent.resolve()))
 from install_summary import read_settings
 _, v = read_settings(Path('.env'))
 url='http://127.0.0.1:'+v['PANEL_PORT']+'/api/health'
@@ -246,12 +247,19 @@ enter_installation(){
   grep -q '^  surfpanel:$' "$DEST/compose.yaml" || die "فایل Compose در $DEST متعلق به SurfPanel نیست."
   cd -- "$DEST"
   lock_installation
-  python3 install_summary.py --validate-settings
+  settings_helper=$PWD/install_summary.py
+  if ! grep -Fqs -- '--validate-settings' "$settings_helper"; then
+    # Older checkouts can use the menu before updating their project files.
+    settings_helper_dir=$(mktemp -d /tmp/surfpanel-settings.XXXXXXXX)
+    settings_helper=$settings_helper_dir/install_summary.py
+    curl -fsSL --retry 2 --max-time 15 "$SETTINGS_URL" -o "$settings_helper"
+  fi
+  python3 "$settings_helper" --validate-settings
 }
 
 show_panel_login(){
   enter_installation
-  python3 install_summary.py "$SERVER_IP"
+  python3 "$settings_helper" "$SERVER_IP"
   printf 'پورت پنل: %s\n' "$(sed -n 's/^PANEL_PORT=//p' .env)"
 }
 
@@ -266,20 +274,16 @@ finish_panel_change(){
       log 'تنظیمات قبلی بازگردانده شدند، ولی پاسخ پنل تأیید نشد. خروجی docker compose ps را بررسی کن.'
     fi
   fi
-  rm -f -- "$staged/new.env" "$staged/original.env"
-  rmdir -- "$staged"
+  rm -f -- "$staged/new.env" "$staged/original.env" && rmdir -- "$staged"
 }
 
 change_panel_setting(){
   enter_installation
   require_compose
-  staged=$(mktemp -d .panel-change.XXXXXXXX)
   restore_settings=0
-  trap finish_panel_change EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
+  staged=$(mktemp -d .panel-change.XXXXXXXX)
   cp -p -- .env "$staged/original.env"
-  python3 install_summary.py --stage-change "$1" "$staged"
+  python3 "$settings_helper" --stage-change "$1" "$staged"
   [[ -f "$staged/new.env" ]] || return 0
   restore_settings=1
   mv -f -- "$staged/new.env" .env
@@ -308,12 +312,26 @@ uninstall_panel(){
   log 'SurfPanel حذف شد.'
 }
 
+finish_menu_action(){
+  if [[ -n $staged ]]; then
+    finish_panel_change || log 'پاک‌سازی فایل‌های موقت تغییر تنظیمات کامل نشد.'
+  fi
+  if [[ -n $settings_helper_dir ]]; then
+    rm -f -- "$settings_helper_dir/install_summary.py" && rmdir -- "$settings_helper_dir"
+  fi
+}
+
 run_menu_action(){
   local action_status
   set +e
   (
     set -e
     trap_errors
+    staged=''
+    settings_helper_dir=''
+    trap finish_menu_action EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
     "$@"
   )
   action_status=$?
@@ -354,15 +372,9 @@ management_menu(){
   done
 }
 
-if (( SHOW_MENU )); then
+if [[ $MODE == menu || ( $MODE == auto && $UPDATE == 1 ) ]]; then
   management_menu
 else
-  # Release the install directory lock before handing control to the menu.
-  (
-    trap_errors
-    install_panel
-  )
-  if (( UPDATE && OPEN_MENU_AFTER_UPDATE )) && [[ -t 0 ]]; then
-    exec bash "$DEST/install.sh" --menu --server-ip "$SERVER_IP"
-  fi
+  trap_errors
+  install_panel
 fi
